@@ -13,10 +13,13 @@ function environment() {
         .geClSe {background-color:#0f0f0f; opacity:1; transform:translateX(-16.25rem)}
         .app-quality-root .QyMBZc .geClSe {background-color:transparent}
         .geClSe.native-hidden {opacity:0}
+        .XnIXw {transform:translateX(0);display:block;height:40.375rem;padding:2.625rem .25rem 2rem 1.375rem;position:relative;width:19.625rem}
+        .jrEMd .XnIXw {width:3.5rem}
+        .agKAgb .XnIXw {transform:translateX(-23rem);opacity:0}
         </style></head><body class="app-quality-root"><div id="container">
-        <ytlr-guide-response class="QyMBZc"><div class="geClSe"></div><div class="VkBCN"></div><div class="XnIXw">Modern guide</div></ytlr-guide-response>
+        <ytlr-guide-response class="QyMBZc jrEMd" id="modern-guide"><div class="geClSe"></div><div class="VkBCN"></div><div class="XnIXw"><div class="soGsFd">Account</div><div class="IwH4Rd"><yt-virtual-list>Modern guide icons</yt-virtual-list></div></div></ytlr-guide-response>
         <ytlr-guide-response><yt-focus-container>Legacy guide</yt-focus-container></ytlr-guide-response>
-        <div id="content"><div class="geClSe" id="unrelated">Thumbnail</div></div></div></body></html>`, {runScripts: 'outside-only'});
+        <div id="content"><div class="geClSe" id="unrelated">Thumbnail</div><div class="XnIXw" id="unrelated-rail">Other content</div></div></div></body></html>`, {runScripts: 'outside-only'});
     const colors = {focusContainerColor: '#112233', routeColor: '#223344'};
     dom.window.configRead = key => colors[key];
     dom.window.eval(source);
@@ -40,6 +43,29 @@ test('the native modern guide background and legacy focus surface are opaque wit
                 assert.equal(rule.style.getPropertyValue(property), '', 'theme must not override native geometry or compositing');
             }
         }
+    } finally {dom.window.close();}
+});
+
+test('the visible virtualized icon rail stays opaque when the separate native backdrop disappears during card scrolling', () => {
+    const {dom, window} = environment();
+    try {
+        const guide = window.document.getElementById('modern-guide');
+        const rail = guide.querySelector('.XnIXw');
+        const backdrop = guide.querySelector('.geClSe');
+        backdrop.classList.add('native-hidden');
+        assert.equal(window.getComputedStyle(backdrop).opacity, '0');
+        assert.equal(window.getComputedStyle(rail).backgroundColor, 'rgb(17, 34, 51)', 'the actual div rail, not only a separate underlay, must obscure scrolling thumbnails');
+        assert.equal(window.getComputedStyle(rail).width, '3.5rem');
+        assert.equal(window.getComputedStyle(rail).height, '40.375rem');
+        assert.equal(window.getComputedStyle(rail).paddingTop, '2.625rem');
+        assert.equal(window.getComputedStyle(rail).transform, 'translateX(0)');
+        assert.equal(window.getComputedStyle(guide).backgroundColor, 'rgba(0, 0, 0, 0)', 'do not leave an opaque host when the guide is hidden');
+        assert.equal(window.getComputedStyle(window.document.getElementById('unrelated-rail')).backgroundColor, 'rgba(0, 0, 0, 0)');
+        guide.classList.remove('jrEMd');
+        assert.equal(window.getComputedStyle(rail).width, '19.625rem', 'expanded geometry remains native');
+        guide.classList.add('agKAgb');
+        assert.equal(window.getComputedStyle(rail).opacity, '0', 'the rail background disappears with native guide hide');
+        assert.equal(window.getComputedStyle(rail).transform, 'translateX(-23rem)');
     } finally {dom.window.close();}
 });
 

@@ -58,9 +58,10 @@ committed.
   reviewed plus suspected channels from AiSList. It matches canonical channel
   handles/IDs, not video titles; missing data fails open. See
   [sources, caching and coverage limits](docs/ai-filter-sources.md).
-- Native feedback menu actions use the supported command envelope and retain
-  server-provided panel parameters. No feedback is fabricated when YouTube does
-  not supply it.
+- Server-provided long-press panels and their execution context are preserved so
+  YouTube handles feedback and immediate tile dismissal itself. Those panels use
+  the native menu without an injected Queue row. Legacy menus retain Queue support;
+  successful feedback does not produce an extra TizenTube toast.
 - Cached native thumbnail models receive real player progress and repaint on
   return to browsing; no watch-history writes or synthetic progress overlay.
 - Runtime JavaScript is bundled; updating features requires rebuilding the IPA.

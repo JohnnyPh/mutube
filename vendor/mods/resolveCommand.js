@@ -267,7 +267,6 @@ function customAction(action, parameters) {
                             signal: 'POPUP_BACK'
                         }
                     });
-                    showToast('TizenTube', t('toasts.feedbackSent'));
                 })
                 .catch(err => console.error('TizenTube: failed to send feedback:', err));
             break;
@@ -343,7 +342,6 @@ async function markFeedback(parameters, tokenIndex, showReasons) {
         }
 
         const response = await sendFeedbackToken(token);
-        showToast('TizenTube', t('toasts.feedbackSent'));
         if (!showReasons) return;
 
         const dismissal = response?.feedbackResponses?.[0]?.followUpDialog?.dismissalFollowUpRenderer;

@@ -89,7 +89,7 @@ export function updateWatchProgressModel(model, kind, percent) {
 function nativeRender(element) {
     const instance = element?.__instance;
     if (!instance || instance.Zf || instance.el !== element || instance.constructor?.S !== element.localName ||
-            !instance.props?.data || !('state' in instance)) return false;
+            !instance.props?.data) return false;
     let prototype = Object.getPrototypeOf(instance);
     for (let depth = 0; prototype && depth < 8; depth++, prototype = Object.getPrototypeOf(prototype)) {
         for (const descriptor of Object.values(Object.getOwnPropertyDescriptors(prototype))) {
@@ -183,10 +183,12 @@ export function createWatchProgressTracker(win) {
             const player = win.document.querySelector('.html5-video-player');
             const data = player?.getVideoData?.();
             // Kabuki uses modes 1..3 and isInlinePlaybackNoAd for previews.
+            // pendingLoadVideo is the retained last-load Promise, not a loading
+            // flag. It stays truthy after playback starts; use the native boolean.
             if (!VIDEO_ID.test(id || '') || data?.video_id !== id || config === blockedPlaybackConfig || config.mode !== 0 ||
                     config.isInlinePlaybackNoAd || config.reelWatchEndpoint ||
                     playerService.isAdActive || playerService.isLive || playerService.isUpcoming ||
-                    playerService.pendingLoadVideo || !playerService.hasPlaybackStarted ||
+                    playerService.isLoading || !playerService.hasPlaybackStarted ||
                     ![1, 2].includes(playerService.state)) return false;
             const currentTime = playerService.currentTime;
             const duration = playerService.duration;

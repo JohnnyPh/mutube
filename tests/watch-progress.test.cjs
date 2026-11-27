@@ -52,7 +52,10 @@ function environment({ready = true} = {}) {
     const service = {
         loadedPlaybackConfig: {watchEndpoint: {videoId: VIDEO}, mode: 0, isInlinePlaybackNoAd: false},
         isPlaying: true, isAdActive: false, isLive: false, isUpcoming: false,
-        hasPlaybackStarted: true, pendingLoadVideo: null, state: 1, currentTime: 120, duration: 600,
+        // Kabuki retains the last load's Promise even after it resolves. Actual
+        // loading is exposed separately through the isLoading/state getters.
+        hasPlaybackStarted: true, pendingLoadVideo: Promise.resolve(), isLoading: false,
+        state: 1, currentTime: 120, duration: 600,
         onProgressChange: callback => {listeners.progress.add(callback); return () => listeners.progress.delete(callback);},
         onStateChange: callback => {listeners.state.add(callback); return () => listeners.state.delete(callback);}
     };
@@ -137,6 +140,23 @@ test('Back repaint uses actual fractional playback position without reload or se
     } finally {env.close();}
 });
 
+test('the native fulfilled pendingLoadVideo Promise does not suppress real playback progress', async () => {
+    const env = environment();
+    try {
+        const model = env.parse(tile(VIDEO, 5)).tileRenderer;
+        const retainedLoad = env.service.pendingLoadVideo;
+        await retainedLoad;
+        assert.strictEqual(env.service.pendingLoadVideo, retainedLoad, 'YouTube keeps the settled load Promise');
+        env.service.currentTime = 237.5;
+        env.emit();
+        const card = env.mount(model);
+        env.tracker.repaint();
+        assert.equal(progress(model), 39.58);
+        assert.equal(card.getAttribute('native-progress'), '39.58');
+        assert.deepEqual(env.forbidden, []);
+    } finally {env.close();}
+});
+
 test('native tile and lockup models add a missing bar and preserve badges and other metadata', () => {
     const env = environment();
     try {
@@ -206,6 +226,9 @@ test('legacy derived progress data repaints through the native child without mod
         const card = env.mount(model);
         const overlay = env.window.document.createElement('ytlr-thumbnail-overlay-resume-playback-renderer');
         overlay.__instance = new env.window.NativeResume(overlay, {percentDurationWatched: 0, videoPlaybackPositionToggleEntityKey: 'keep-native-entity'});
+        // The native leaf extends Kabuki's component base without initializing
+        // state. Its verified force-render method accepts undefined state.
+        delete overlay.__instance.state;
         card.appendChild(overlay);
         env.service.currentTime = 255;
         env.emit();
@@ -244,7 +267,7 @@ for (const [label, change] of [
     ['preview mode', env => {env.service.loadedPlaybackConfig.mode = 2;}],
     ['Shorts', env => {env.service.loadedPlaybackConfig.reelWatchEndpoint = {videoId: VIDEO};}],
     ['unstarted playback', env => {env.service.hasPlaybackStarted = false;}],
-    ['pending new video', env => {env.service.pendingLoadVideo = {};}],
+    ['loading a new video', env => {env.service.isLoading = true; env.service.pendingLoadVideo = new Promise(() => {});}],
     ['old player ID', env => {env.playerId(OTHER);}],
     ['invalid duration', env => {env.service.duration = Infinity;}],
     ['reset state after exit', env => {env.service.state = -1; env.service.currentTime = 0;}],

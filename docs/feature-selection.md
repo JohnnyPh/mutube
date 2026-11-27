@@ -73,20 +73,29 @@ actions follow visible neighbors and skip obsolete IDs retained in saved order.
 
 - Shorts has one effective preference shared by the sidebar and feed. Legacy
   negative sidebar settings are respected until an explicit switch changes them.
-- The guide backdrop targets Kabuki's current native background nodes and its
-  older focus container. Native visibility/opacity/geometry are untouched.
+- The guide background covers the visible `XnIXw` icon rail as well as the
+  separate backdrop and older focus container. Painting only the backdrop missed
+  the rail when that separate layer was transparent or hidden. Native
+  visibility/opacity/geometry are untouched.
 - Missing feedback options were [reported on September 16, 2026 (#662)](https://github.com/reisxd/TizenTube/issues/662).
   [PR676, merged September 25](https://github.com/reisxd/TizenTube/pull/676), restored
   engagement-panel token fetching; [open PR720](https://github.com/reisxd/TizenTube/pull/720)
   identifies a second problem: top-level custom actions were not rendered by the
-  TV client. The current fix uses the supported nested command shape, preserves
-  native menus and panel parameters, avoids duplicates and reads current reason
-  text/token fields. These are observed report/fix dates, not proof of the exact
+  TV client. Native server panels are now preserved intact: YouTube's
+  `ShowEngagementPanelEndpointCommandResolver` carries the originating form/context
+  into feedback and dismissal. Replacing it with a menu built only from
+  panelId/params lost that context. Native panels have no injected Queue row;
+  older native menus keep their Queue augmentation. Extra TizenTube success
+  toasts are removed. These are observed report/fix dates, not proof of the exact
   server rollout date or of the user's former Android app/version.
 - The AI setting uses the same two community lists as YTKACE, without automatically
   submitting reports or classifying pending reports as verified. See the
   [source and privacy notes](ai-filter-sources.md).
 - Watch progress updates native cached thumbnail models from actual playback,
   scoped to the current profile and excluding ads, live streams and previews.
+  The loading guard reads `isLoading`: `pendingLoadVideo` retains a Promise after
+  completion and therefore cannot be treated as a boolean. The native progress
+  leaf can render without initialized component state. Regression tests now
+  reproduce both contracts; device rendering still requires TV verification.
 - Only the stable IPA is built. Its fixed filename is `Youtube-MuTube-tvOS.ipa`
   and its bundle ID matches the existing installation.

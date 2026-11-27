@@ -8,11 +8,14 @@ const nonce = nativeStyle && (nativeStyle.nonce || nativeStyle.getAttribute('non
 if (nonce) style.setAttribute('nonce', nonce);
 
 function updateStyle() {
-    // Kabuki's virtualized guide uses its own backdrop instead of a
-    // yt-focus-container (public OoTvYc provider, 2026-11-23). Paint that native
-    // surface too; leave its visibility, transforms and dimensions untouched.
+    // Kabuki's virtualized guide renders the actual icon rail as div.XnIXw;
+    // its separate geClSe backdrop can be transparent, translated or hidden
+    // while the rail remains visible (public OoTvYc provider, 2026-11-23).
+    // Paint the rail itself so horizontal cards cannot show through it. Native
+    // opacity/transform still hide this background together with its icons.
     style.textContent = `
     ytlr-guide-response yt-focus-container,
+    ytlr-guide-response .XnIXw,
     ytlr-guide-response > .geClSe,
     ytlr-guide-response > .VkBCN {
         background-color: ${configRead('focusContainerColor')} !important;

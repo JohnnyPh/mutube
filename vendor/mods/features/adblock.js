@@ -496,11 +496,14 @@ function addLongPress(items) {
       continue;
     }
     if (!configRead('enableLongPress')) continue;
-    const nativeCommand = item.tileRenderer?.onLongPressCommand
-      || item.lockupViewModel?.rendererContext?.commandContext?.onLongPress?.innertubeCommand;
-    // Leave unfamiliar server menus intact. Replacing an endpoint we cannot
-    // interpret would discard its native account feedback actions.
-    if (nativeCommand && !getFeedbackPanel(item)) continue;
+    const onLongPress = item.tileRenderer?.onLongPressCommand
+      || item.lockupViewModel?.rendererContext?.commandContext?.onLongPress;
+    const nativeCommand = onLongPress?.innertubeCommand || onLongPress;
+    // The native engagement-panel flow carries the originating tile's formData
+    // and complete server commands into feedback/dismissal handling. Rebuilding
+    // it from only panelId/params loses that context and leaves the tile visible.
+    // Keep the original command (including executor/wrapper side effects) intact.
+    if (nativeCommand) continue;
     if (!item.tileRenderer?.metadata?.tileMetadataRenderer && !item.lockupViewModel?.metadata?.lockupMetadataViewModel) continue;
     if (!item.tileRenderer?.header?.tileHeaderRenderer?.thumbnail?.thumbnails &&
       !item.lockupViewModel?.contentImage?.thumbnailViewModel?.image?.sources) continue;

@@ -34,27 +34,73 @@ function menuEnvironment() {
     return context;
 }
 
-test('engagement-panel feedback uses the native-supported action envelope and survives cached reprocessing', () => {
+test('engagement-panel feedback retains the original native command and tile context on reprocessing', () => {
     const env = menuEnvironment();
-    const item = tile(nativePanel);
+    const command = {clickTrackingParams: 'native-click-context', showEngagementPanelEndpoint: {
+        ...nativePanel.showEngagementPanelEndpoint,
+        engagementPanelExtras: {tvEngagementPanelExtras: {native: 'keep'}},
+        panelLoadingStrategy: {engagementType: 'native-strategy'}
+    }};
+    const item = tile(command);
     env.addLongPress([item]);
     env.addLongPress([item]);
-    const menu = item.tileRenderer.onLongPressCommand.showMenuCommand.menu.menuRenderer.items;
+    assert.strictEqual(item.tileRenderer.onLongPressCommand, command);
+    assert.equal(item.tileRenderer.onLongPressCommand.showMenuCommand, undefined);
+});
+
+test('legacy native menus keep feedback endpoints and add queue only once', () => {
+    const env = menuEnvironment();
+    const feedback = {menuServiceItemRenderer: {serviceEndpoint: {
+        clickTrackingParams: 'native-feedback-context', feedbackEndpoint: {feedbackToken: 'native-token'}
+    }}};
+    const menu = [feedback];
+    const command = {showMenuCommand: {contentId: 'abcdefghijk', menu: {menuRenderer: {items: menu}}}};
+    const item = tile(command);
+    env.addLongPress([item]);
+    env.addLongPress([item]);
+    assert.strictEqual(item.tileRenderer.onLongPressCommand, command);
+    assert.strictEqual(menu[0], feedback);
     const custom = menu.map(row => row.menuServiceItemRenderer?.serviceEndpoint?.playlistEditEndpoint?.customAction).filter(Boolean);
     assert.equal(custom.filter(action => action.action === 'ADD_TO_QUEUE').length, 1);
-    for (const name of ['NOT_INTERESTED', 'DONT_RECOMMEND_CHANNEL']) {
-        const actions = custom.filter(action => action.action === name);
-        assert.equal(actions.length, 1);
-        assert.equal(JSON.stringify(actions[0].parameters), JSON.stringify(panel));
-    }
+    assert.equal(custom.some(action => ['NOT_INTERESTED', 'DONT_RECOMMEND_CHANNEL'].includes(action.action)), false);
     assert.equal(menu.some(row => row.menuServiceItemRenderer?.serviceEndpoint?.customAction), false);
+});
+
+test('native engagement-panel and feedback commands pass through with original execution context', () => {
+    const calls = [];
+    const instance = {resolveCommand(command, context) { calls.push({command, context, receiver: this}); return 'native-result'; }};
+    const env = {window: {_yttv: {native: {instance}}}};
+    vm.createContext(env);
+    const code = source('resolveCommand.js').replace(/^import .*;\r?\n/gm, '')
+        .replace(/^export default /gm, '').replace(/^export /gm, '');
+    vm.runInContext(code, env);
+    env.patchResolveCommand();
+    const context = {form: {containerTrackingParams: 'originating-tile-tracking', nativeFormData: 'keep'}};
+    const feedback = {feedbackEndpoint: {feedbackToken: 'native-feedback-token'}, clickTrackingParams: 'native-click'};
+    for (const command of [nativePanel, feedback]) {
+        assert.equal(instance.resolveCommand(command, context), 'native-result');
+        assert.strictEqual(calls.at(-1).command, command);
+        assert.strictEqual(calls.at(-1).context, context);
+        assert.strictEqual(calls.at(-1).receiver, instance);
+    }
 });
 
 test('lockup panel wrappers and command-executor references retain their opaque params', () => {
     const env = menuEnvironment();
     const item = {lockupViewModel: {rendererContext: {commandContext: {onLongPress: {innertubeCommand: nativePanel}}}}};
     assert.equal(JSON.stringify(env.getFeedbackPanel(item)), JSON.stringify(panel));
-    assert.equal(JSON.stringify(env.getFeedbackPanel(tile({commandExecutorCommand: {commands: [{signalAction: {}}, nativePanel]}}))), JSON.stringify(panel));
+    const executor = {commandExecutorCommand: {commands: [{signalAction: {signal: 'NATIVE_CONTEXT'}}, nativePanel]}};
+    assert.equal(JSON.stringify(env.getFeedbackPanel(tile(executor))), JSON.stringify(panel));
+    const wrapped = {innertubeCommand: executor, nativeWrapperContext: 'keep'};
+    for (const onLongPress of [wrapped, nativePanel]) {
+        const lockup = {lockupViewModel: {contentType: 'LOCKUP_CONTENT_TYPE_VIDEO',
+            rendererContext: {commandContext: {onLongPress}}}};
+        env.addLongPress([lockup]);
+        assert.strictEqual(lockup.lockupViewModel.rendererContext.commandContext.onLongPress, onLongPress);
+    }
+    const executedTile = tile(executor);
+    env.addLongPress([executedTile]);
+    assert.strictEqual(executedTile.tileRenderer.onLongPressCommand, executor);
 });
 
 test('unfamiliar server menus and native feedback are not replaced or invented', () => {
@@ -106,10 +152,32 @@ test('feedback reasons use the current native text/token schema; unavailable tok
     vm.runInContext(code.slice(code.indexOf('async function markFeedback(')), context);
     await context.markFeedback(panel, 0, true);
     assert.deepEqual(requests, ['not-interested-token']);
+    assert.equal(toasts.length, 0);
     assert.equal(popups[0][1][0].text.title, 'Already watched');
     assert.equal(popups[0][1][0].commands[1].customAction.parameters.token, 'reason-token');
+    await context.markFeedback(panel, 1, false);
+    assert.deepEqual(requests, ['not-interested-token', 'channel-token']);
+    assert.equal(toasts.length, 0);
     context.getFeedbackPanelTokens = async () => [];
     await context.markFeedback(panel, 1, false);
-    assert.equal(requests.length, 1);
+    assert.equal(requests.length, 2);
     assert.equal(toasts.at(-1)[1], 'toasts.feedbackUnavailable');
+});
+
+test('legacy follow-up feedback closes its popup without a success toast', async () => {
+    const requests = [], commands = [], toasts = [];
+    const context = {
+        sendFeedbackToken: async token => { requests.push(token); return {}; },
+        resolveCommand: command => commands.push(command),
+        showToast: (...args) => toasts.push(args),
+        t: key => key, console: {error() {}}
+    };
+    vm.createContext(context);
+    const code = source('resolveCommand.js');
+    vm.runInContext(code.slice(code.indexOf('function customAction('), code.indexOf('// YouTube moved the "Not interested"')), context);
+    context.customAction('FEEDBACK_REASON', {token: 'reason-token'});
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(requests, ['reason-token']);
+    assert.equal(commands[0].signalAction.signal, 'POPUP_BACK');
+    assert.equal(toasts.length, 0);
 });
