@@ -4,8 +4,9 @@ MuTube's native YouTube tvOS app with a locally bundled TizenTube, HDR selection
 Siri Remote Quick Skip, and pause/subtitle dimming fixes. The home-screen name is
 **Youtube** and the original YouTube icon/assets are preserved.
 
-The default bundle ID is `com.johnnyph.youtube.mutube`, separate from ReactTube
-and the App Store app. Branding and the target model live in `build-config.json`.
+The bundle ID is `com.google.ios.youtube.85Q4P85JP3`, matching the existing
+sideloaded installation so updates replace it. It remains separate from
+ReactTube and the App Store app. Branding and the target model live in `build-config.json`.
 
 ## Build
 
@@ -38,7 +39,7 @@ MUTUBE_BASE_IPA=ipa/base.ipa MUTUBE_OUTPUT_IPA=dist/Youtube-MuTube-tvOS.ipa .ven
 ```
 
 The GitHub Actions **Build Youtube for tvOS** workflow performs these steps and
-uploads unsigned IPAs plus build reports. Signing and device installation are
+uploads one unsigned stable IPA plus its build report. Signing and device installation are
 separate. No Apple account, certificate, provisioning profile, or input IPA is
 committed.
 
@@ -53,15 +54,22 @@ committed.
 - Sidebar settings hide/restore recognized adult menu entries, keep Search and
   Shorts distinct, and refresh the native guide after changes. Kids guides and
   unknown native endpoints are preserved.
+- **AI filter:** one settings row selects Off, community-reviewed channels, or
+  reviewed plus suspected channels from AiSList. It matches canonical channel
+  handles/IDs, not video titles; missing data fails open. See
+  [sources, caching and coverage limits](docs/ai-filter-sources.md).
+- Native feedback menu actions use the supported command envelope and retain
+  server-provided panel parameters. No feedback is fabricated when YouTube does
+  not supply it.
+- Cached native thumbnail models receive real player progress and repaint on
+  return to browsing; no watch-history writes or synthetic progress overlay.
 - Runtime JavaScript is bundled; updating features requires rebuilding the IPA.
   Manual Cobalt release checks report availability only and do not update the engine.
 
 `--experimental-playback` enables PR33's decoder priority, queue/preroll and
 late-frame changes, including corrected late-frame accounting from playback-stack.
 `--sdr-color-tags` enables PR39's BT.709 workaround, which retains a known small
-dictionary leak per renderer. Neither is enabled in the default IPA. The workflow
-also builds a clearly named experimental IPA with both flags, using the same bundle
-ID; installing it replaces the default MuTube variant.
+dictionary leak per renderer. Neither is enabled in the default IPA. The workflow builds only the stable IPA; it does not build experimental IPAs or Android packages.
 
 See [feature selection and source attribution](docs/feature-selection.md) for the
 PR/fork review and excluded changes.

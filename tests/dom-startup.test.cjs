@@ -56,6 +56,38 @@ test('full bundle tolerates corrupt saved TizenTube configuration and recurring-
     } finally { dom.window.close(); }
 });
 
+test('rebuilt bundle filters shelf and grid cards with cached reviewed/suspected channel lists', () => {
+    for (const mode of ['off', 'block', 'block+warn']) {
+        const {dom, window, errors} = environment();
+        try {
+            window._yttv = {};
+            window.tectonicConfig = {clientData: {clientTheme: 'CLASSIC'}};
+            window.localStorage.setItem('ytaf-configuration', JSON.stringify({aiFilterMode: mode}));
+            for (const kind of ['block', 'warn']) {
+                window.localStorage.setItem('mutube.aiFilter.' + kind + '.v1', JSON.stringify({schema: 1,
+                    source: 'https://raw.githubusercontent.com/Override92/AiSList/main/AiSList/aislist_' + (kind === 'block' ? 'blocklist' : 'warnlist') + '.txt',
+                    fetchedAt: Date.now(), text: kind === 'block' ? '@reviewed' : '@suspected'}));
+            }
+            window.eval(bundle);
+            const card = (id, handle) => ({tileRenderer: {style: 'TILE_STYLE_YTLR_DEFAULT', contentId: id,
+                onSelectCommand: {watchEndpoint: {videoId: id}}, byline: {browseEndpoint: {canonicalBaseUrl: '/@' + handle}}}});
+            const items = [card('abcdefghijk', 'reviewed'), card('lmnopqrstuv', 'suspected'), card('12345678901', 'unlisted')];
+            const nativeContent = {
+                sectionListRenderer: {contents: [{shelfRenderer: {content: {horizontalListRenderer: {items}}}}]},
+                gridRenderer: {items}
+            };
+            const response = window.JSON.parse(JSON.stringify({contents: {tvBrowseRenderer: {content: {tvSurfaceContentRenderer: {content: nativeContent}}}}}));
+            const content = response.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content;
+            const expected = mode === 'off' ? ['abcdefghijk', 'lmnopqrstuv', '12345678901']
+                : mode === 'block' ? ['lmnopqrstuv', '12345678901'] : ['12345678901'];
+            for (const actual of [content.sectionListRenderer.contents[0].shelfRenderer.content.horizontalListRenderer.items, content.gridRenderer.items]) {
+                assert.deepEqual(Array.from(actual, item => item.tileRenderer.contentId), expected);
+            }
+            assert.deepEqual(errors, []);
+        } finally {dom.window.close();}
+    }
+});
+
 test('rebuilt bundle applies saved adult sidebar settings while protecting the native Kids guide', () => {
     const {dom, window, errors} = environment();
     try {

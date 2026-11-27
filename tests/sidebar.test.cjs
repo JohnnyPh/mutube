@@ -23,8 +23,8 @@ const shorts = () => ({guideEntryRenderer: {formattedTitle: {simpleText: 'Shorts
 const unknown = () => ({guideEntryRenderer: {formattedTitle: {simpleText: 'Future native item'}, navigationEndpoint: {futureEndpoint: {token: 'keep-me'}}}});
 const guide = (...sections) => ({responseContext: {untouched: true}, items: sections.map(items => ({guideSectionRenderer: {items}}))});
 
-function harness(saved = {}, protectedProfile = false) {
-    const config = {sidebarContentsOrder: [], disabledSidebarContents: [], disableChannelsOnSidebar: false, ...copy(saved)};
+function harness(saved = {}, protectedProfile = false, realConfig = false) {
+    const config = {sidebarContentsOrder: [], disabledSidebarContents: [], disableChannelsOnSidebar: false, enableShorts: true, ...copy(saved)};
     const callbacks = [];
     const writes = [];
     const reloads = [];
@@ -34,7 +34,7 @@ function harness(saved = {}, protectedProfile = false) {
     let executor = {executeFunction: command => reloads.push(command.actionName), commandFunction: function (actionName) {this.actionName = actionName;}};
     const context = {
         JSON: {parse: JSON.parse, stringify: JSON.stringify},
-        console: {warn() {}},
+        console: {warn() {}, info() {}},
         configRead: key => config[key],
         configWrite: (key, value) => {
             config[key] = value;
@@ -53,6 +53,11 @@ function harness(saved = {}, protectedProfile = false) {
         showModal: (header, buttons, id, update) => {popups.push({header, buttons, id, update});}
     };
     vm.createContext(context);
+    if (realConfig) {
+        context.window = {localStorage: {'ytaf-configuration': JSON.stringify(config)}};
+        context.CustomEvent = function (type, options) {this.type = type; this.detail = options.detail;};
+        vm.runInContext(script('config.js'), context);
+    }
     vm.runInContext(script('ui/guideEntries.js'), context);
     vm.runInContext(script('ui/customGuideAction.js'), context);
     const helpers = vm.runInContext('({guideEntryId, guideSections})', context);
@@ -61,7 +66,7 @@ function harness(saved = {}, protectedProfile = false) {
         apply: value => context.applyGuideSettings(value),
         parse: value => context.JSON.parse(JSON.stringify(value)),
         set: context.configWrite,
-        stored: () => JSON.parse(stored),
+        stored: () => JSON.parse(realConfig ? context.window.localStorage['ytaf-configuration'] : stored),
         protect: value => {isProtected = value;},
         executor: value => {executor = value;},
         sidebar: response => {
@@ -70,7 +75,7 @@ function harness(saved = {}, protectedProfile = false) {
             return (...args) => context.showSetting(...args);
         },
         commands: () => {
-            context.window = {_yttv: {client: {instance: {resolveCommand: () => true}}}};
+            context.window = {...context.window, _yttv: {client: {instance: {resolveCommand: () => true}}}};
             context.showGuideSettings = (...args) => context.showSetting(...args);
             vm.runInContext(script('resolveCommand.js'), context);
             context.patchResolveCommand();
@@ -270,7 +275,8 @@ test('sidebar hide options use canonical IDs across groups and retain hidden ent
     assert.equal(popup.id, 'tt-sidebar-settings');
     assert.deepEqual(Array.from(popup.buttons, button => button.title), ['Search', 'Shorts', 'Native channel', 'Settings']);
     const settings = Array.from(popup.buttons, button => button.commands[0].setClientSettingEndpoint.settingDatas[0]);
-    assert.deepEqual(settings.map(setting => setting.arrayValue), ['search', 'FEshorts', 'UCnative', 'FEsettings']);
+    assert.deepEqual(settings.map(setting => setting.clientSettingEnum.item), ['disabledSidebarContents', 'enableShorts', 'disabledSidebarContents', 'disabledSidebarContents']);
+    assert.deepEqual(settings.map(setting => setting.arrayValue ?? setting.boolValue), ['search', false, 'UCnative', 'FEsettings']);
     assert.equal(popup.buttons[0].secondaryIcon, 'CHECK_BOX');
     assert.equal(popup.buttons[1].secondaryIcon, 'CHECK_BOX_OUTLINE_BLANK');
 });
@@ -337,4 +343,44 @@ test('Move Up and Down follow visible neighbors instead of obsolete IDs in the s
     await move('DOWN_ARROW');
     assert.deepEqual(ids(env, response.items[0].guideSectionRenderer), ['search', 'FEhome', 'FEsubscriptions']);
     assert.deepEqual(env.reloads, ['reloadGuideAction', 'reloadGuideAction']);
+});
+
+test('both Shorts menus use one effective preference and preserve saved hide intent until an explicit change', async () => {
+    for (const saved of [
+        {enableShorts: false},
+        {enableShorts: true, disabledSidebarContents: ['FEshorts', 'FEhome']}
+    ]) {
+        const env = harness(saved, false, true);
+        assert.equal(env.context.configRead('enableShorts'), false);
+        assert.deepEqual(env.stored().disabledSidebarContents, saved.disabledSidebarContents || [], 'reading must not migrate saved choices');
+        const response = env.apply(guide([search(), shorts(), entry('FEhome')]));
+        assert.equal(ids(env, response.items[0].guideSectionRenderer).includes('FEshorts'), false);
+        const show = env.sidebar(response);
+        const execute = env.commands();
+        const shortsRow = () => env.popups.at(-1).buttons.find(button => button.title === 'Shorts');
+        show('disabledSidebarContents');
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(shortsRow().secondaryIcon, 'CHECK_BOX', 'checked in Hide menu means the feature is hidden');
+        execute(shortsRow().commands);
+        await new Promise(resolve => setImmediate(resolve));
+        env.apply(response);
+        assert.equal(env.context.configRead('enableShorts'), true, 'sidebar Show must also enable the feed setting');
+        assert.equal(ids(env, response.items[0].guideSectionRenderer).includes('FEshorts'), true);
+        assert.equal(shortsRow().secondaryIcon, 'CHECK_BOX_OUTLINE_BLANK');
+        assert.equal(env.stored().disabledSidebarContents.includes('FEshorts'), false);
+        assert.equal(env.stored().disabledSidebarContents.includes('FEhome'), (saved.disabledSidebarContents || []).includes('FEhome'));
+        execute(shortsRow().commands);
+        await new Promise(resolve => setImmediate(resolve));
+        env.apply(response);
+        assert.equal(env.context.configRead('enableShorts'), false, 'sidebar Hide must also disable Shorts feeds');
+        assert.equal(ids(env, response.items[0].guideSectionRenderer).includes('FEshorts'), false);
+        assert.equal(shortsRow().secondaryIcon, 'CHECK_BOX');
+        env.set('enableShorts', true);
+        env.apply(response);
+        show('disabledSidebarContents');
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(ids(env, response.items[0].guideSectionRenderer).includes('FEshorts'), true, 'the Misc switch must restore the sidebar too');
+        assert.equal(shortsRow().secondaryIcon, 'CHECK_BOX_OUTLINE_BLANK');
+        assert.deepEqual(env.reloads, ['reloadGuideAction', 'reloadGuideAction', 'reloadGuideAction']);
+    }
 });

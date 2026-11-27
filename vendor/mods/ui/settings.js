@@ -292,6 +292,22 @@ export default function modernUI(update, parameters) {
                     value: 'enableShorts'
                 },
                 {
+                    name: t('settings.options.misc.options.aiFilter.title'),
+                    subtitle: t('settings.options.misc.options.aiFilter.subtitle'),
+                    icon: 'FILTER_LIST',
+                    value: null,
+                    menuId: 'tt-ai-filter',
+                    menuHeader: {
+                        title: t('settings.options.misc.options.aiFilter.title'),
+                        subtitle: t('settings.options.misc.options.aiFilter.subtitle')
+                    },
+                    options: ['off', 'block', 'block+warn'].map(mode => ({
+                        name: t('settings.options.misc.options.aiFilter.modes.' + mode),
+                        key: 'aiFilterMode',
+                        value: mode
+                    }))
+                },
+                {
                     name: t('settings.options.misc.options.videoPreviews'),
                     value: 'enablePreviews'
                 },

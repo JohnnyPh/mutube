@@ -21,7 +21,7 @@ import lief
 from capstone import Cs, CS_ARCH_ARM64, CS_MODE_LITTLE_ENDIAN
 
 YTTV_NEEDLE = b"yttv"
-CSP_PREFIX = b"sponsorblock.inf.re sponsor.ajay.app dearrow-thumb.ajay.app cdn.jsdelivr.net api.github.com "
+CSP_PREFIX = b"sponsorblock.inf.re sponsor.ajay.app dearrow-thumb.ajay.app cdn.jsdelivr.net api.github.com raw.githubusercontent.com "
 LOG_HTML_ENTRY = b"MUTUBE_HTMLSCRIPT ra=%p\n"
 LOG_HTML_INJECT = b"MUTUBE_HTMLSCRIPT injected\n"
 LOG_CSP_ENTRY = b"MUTUBE_CSP ra=%p\n"

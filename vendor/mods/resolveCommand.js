@@ -337,17 +337,26 @@ async function markFeedback(parameters, tokenIndex, showReasons) {
     try {
         const tokens = await getFeedbackPanelTokens(parameters.panelId, parameters.params);
         const token = tokens[tokenIndex];
-        if (!token) return;
+        if (!token) {
+            showToast('TizenTube', t('toasts.feedbackUnavailable'));
+            return;
+        }
 
         const response = await sendFeedbackToken(token);
+        showToast('TizenTube', t('toasts.feedbackSent'));
         if (!showReasons) return;
 
         const dismissal = response?.feedbackResponses?.[0]?.followUpDialog?.dismissalFollowUpRenderer;
         const reasons = dismissal?.reasons;
         if (!Array.isArray(reasons) || !reasons.length) return;
 
-        const buttons = reasons.map((reason) => buttonItem(
-            { title: extractText(reason.title) },
+        const buttons = reasons
+            .map(reason => reason?.dismissalReasonTextRenderer || reason)
+            .map(reason => ({ title: extractText(reason.text || reason.title),
+                token: reason.feedback?.feedbackEndpoint?.feedbackToken || reason.token }))
+            .filter(reason => reason.title && reason.token)
+            .map((reason) => buttonItem(
+            { title: reason.title },
             null,
             [
                 {
@@ -363,9 +372,10 @@ async function markFeedback(parameters, tokenIndex, showReasons) {
                 }
             ]
         ));
-        showModal(extractText(dismissal.dismissalReasonsPrompt), overlayPanelItemListRenderer(buttons), 'tt-feedback-reasons');
+        if (buttons.length) showModal(extractText(dismissal.dismissalReasonsPrompt), overlayPanelItemListRenderer(buttons), 'tt-feedback-reasons');
     } catch (err) {
         console.error('TizenTube: failed to mark feedback:', err);
+        showToast('TizenTube', t('toasts.feedbackUnavailable'));
     }
 }
 

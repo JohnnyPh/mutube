@@ -17,6 +17,7 @@ const defaultConfig = {
   preferredVideoQuality: 'auto',
   enableHdr: true,
   enableQuickSkip: false,
+  aiFilterMode: 'off',
   enableDeArrow: true,
   enableDeArrowThumbnails: false,
   focusContainerColor: '#0f0f0f',
@@ -93,12 +94,24 @@ export function configRead(key) {
     localConfig[key] = defaultConfig[key];
   }
 
+  // The sidebar's older negative preference and the positive Shorts switch
+  // describe the same feature. Honor either saved choice until the user changes
+  // the switch, without guessing which preference was saved last.
+  if (key === 'enableShorts') {
+    return localConfig[key] !== false &&
+      !(Array.isArray(localConfig.disabledSidebarContents) && localConfig.disabledSidebarContents.includes('FEshorts'));
+  }
   return localConfig[key];
 }
 
 export function configWrite(key, value) {
   console.info('Setting key', key, 'to', value);
   localConfig[key] = value;
+  if (key === 'enableShorts' && typeof value === 'boolean' && Array.isArray(localConfig.disabledSidebarContents)) {
+    // An explicit action in either menu replaces the older negative choice.
+    // Both menus then use this one positive switch for the guide and feeds.
+    localConfig.disabledSidebarContents = localConfig.disabledSidebarContents.filter(id => id !== 'FEshorts');
+  }
   window.localStorage[CONFIG_KEY] = JSON.stringify(localConfig);
   configChangeEmitter.dispatchEvent(new CustomEvent('configChange', { detail: { key, value } }));
 }

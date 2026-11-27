@@ -2,9 +2,9 @@ import { configRead } from '../config.js';
 import Chapters from '../ui/chapters.js';
 import resolveCommand from '../resolveCommand.js';
 import { timelyAction, longPressData, MenuServiceItemRenderer, ShelfRenderer, TileRenderer, ButtonRenderer } from '../ui/ytUI.js';
-import { findFeedbackToken } from '../utils/innerTubeCalls.js';
 import { PatchSettings } from '../ui/customYTSettings.js';
 import { t } from 'i18next';
+import { filterAIItems } from './aiFilter.js';
 
 /**
  * This is a minimal reimplementation of the following uBlock Origin rule:
@@ -91,7 +91,9 @@ JSON.parse = function () {
       r?.contents?.tvBrowseRenderer?.content?.tvSurfaceContentRenderer?.content
         ?.gridRenderer?.items
     ) {
-      addLongPress(r.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content.gridRenderer.items);
+      const grid = r.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content.gridRenderer;
+      addLongPress(grid.items);
+      grid.items = filterAIItems(grid.items);
     }
 
     if (r.endscreen && configRead('enableHideEndScreenCards')) {
@@ -136,6 +138,7 @@ JSON.parse = function () {
 
     if (r?.continuationContents?.gridContinuation?.items) {
       addLongPress(r.continuationContents.gridContinuation.items);
+      r.continuationContents.gridContinuation.items = filterAIItems(r.continuationContents.gridContinuation.items);
     }
 
     if (r?.contents?.tvBrowseRenderer?.content?.tvSecondaryNavRenderer?.sections) {
@@ -162,6 +165,7 @@ JSON.parse = function () {
           }
           if (content?.gridRenderer?.items) {
             addLongPress(content.gridRenderer.items);
+            content.gridRenderer.items = filterAIItems(content.gridRenderer.items);
           }
         }
       }
@@ -485,11 +489,18 @@ function addLongPress(items) {
       })
       const menuItems = item.tileRenderer ? item.tileRenderer.onLongPressCommand.showMenuCommand.menu.menuRenderer.items
         : item.lockupViewModel.rendererContext.commandContext.onLongPress.innertubeCommand.showMenuCommand.menu.menuRenderer.items;
-      menuItems.push(button);
+      if (!menuItems.some(menuItem => menuItem?.menuServiceItemRenderer?.serviceEndpoint?.playlistEditEndpoint?.customAction?.action === 'ADD_TO_QUEUE')) {
+        menuItems.push(button);
+      }
       restoreFeedbackMenuItems(item, menuItems);
       continue;
     }
     if (!configRead('enableLongPress')) continue;
+    const nativeCommand = item.tileRenderer?.onLongPressCommand
+      || item.lockupViewModel?.rendererContext?.commandContext?.onLongPress?.innertubeCommand;
+    // Leave unfamiliar server menus intact. Replacing an endpoint we cannot
+    // interpret would discard its native account feedback actions.
+    if (nativeCommand && !getFeedbackPanel(item)) continue;
     if (!item.tileRenderer?.metadata?.tileMetadataRenderer && !item.lockupViewModel?.metadata?.lockupMetadataViewModel) continue;
     if (!item.tileRenderer?.header?.tileHeaderRenderer?.thumbnail?.thumbnails &&
       !item.lockupViewModel?.contentImage?.thumbnailViewModel?.image?.sources) continue;
@@ -527,13 +538,24 @@ function getFeedbackPanel(item) {
   const onLongPress = item?.tileRenderer
     ? item.tileRenderer.onLongPressCommand
     : item?.lockupViewModel?.rendererContext?.commandContext?.onLongPress;
-  const endpoint = onLongPress?.showEngagementPanelEndpoint
-    ?? onLongPress?.innertubeCommand?.showEngagementPanelEndpoint;
+  const command = onLongPress?.innertubeCommand || onLongPress;
+  const endpoint = command?.showEngagementPanelEndpoint
+    || command?.commandExecutorCommand?.commands?.find(value => value?.showEngagementPanelEndpoint)?.showEngagementPanelEndpoint;
   if (endpoint?.identifier?.tag && endpoint?.globalConfiguration?.params) {
     return {
       panelId: endpoint.identifier.tag,
       params: endpoint.globalConfiguration.params
     };
+  }
+  // A cached item may already contain our generated menu. Keep the original
+  // panel reference carried by its actions instead of losing it on reprocessing.
+  const menu = command?.showMenuCommand?.menu?.menuRenderer?.items;
+  for (const menuItem of menu || []) {
+    const action = menuItem?.menuServiceItemRenderer?.serviceEndpoint?.playlistEditEndpoint?.customAction;
+    if (['NOT_INTERESTED', 'DONT_RECOMMEND_CHANNEL'].includes(action?.action)
+        && typeof action.parameters?.panelId === 'string' && typeof action.parameters?.params === 'string') {
+      return action.parameters;
+    }
   }
   return null;
 }
@@ -541,40 +563,53 @@ function getFeedbackPanel(item) {
 function restoreFeedbackMenuItems(item, menuItems) {
   const panel = getFeedbackPanel(item);
   if (!panel || menuHasFeedbackItems(menuItems)) return;
+  const actions = new Set(menuItems.map(menuItem =>
+    menuItem?.menuServiceItemRenderer?.serviceEndpoint?.playlistEditEndpoint?.customAction?.action));
   for (const feedbackItem of feedbackMenuItems(panel)) {
-    menuItems.push(feedbackItem);
+    const action = feedbackItem.menuServiceItemRenderer.serviceEndpoint.playlistEditEndpoint.customAction.action;
+    if (!actions.has(action)) menuItems.push(feedbackItem);
   }
 }
 
 function menuHasFeedbackItems(menuItems) {
   // Only look at the endpoints of the menu items themselves, not their
   // parameters (which may embed a full copy of the video item).
+  const nativeFeedback = (command, depth = 0) => {
+    if (!command || typeof command !== 'object' || depth > 8) return false;
+    if (typeof command.feedbackEndpoint?.feedbackToken === 'string') return true;
+    return Object.keys(command).some(key =>
+      key !== 'customAction' && key !== 'parameters' && nativeFeedback(command[key], depth + 1));
+  };
   return menuItems?.some((menuItem) =>
-    !!findFeedbackToken(menuItem?.menuServiceItemRenderer?.serviceEndpoint)
-      || !!findFeedbackToken(menuItem?.menuNavigationItemRenderer?.navigationEndpoint));
+    nativeFeedback(menuItem?.menuServiceItemRenderer?.serviceEndpoint)
+      || nativeFeedback(menuItem?.menuNavigationItemRenderer?.navigationEndpoint));
 }
 
 function feedbackMenuItems(panel) {
   return [
     MenuServiceItemRenderer(t('videoMenu.notInterested'), {
       clickTrackingParams: null,
-      customAction: {
-        action: 'NOT_INTERESTED',
-        parameters: panel
+      playlistEditEndpoint: {
+        customAction: {
+          action: 'NOT_INTERESTED',
+          parameters: panel
+        }
       }
     }),
     MenuServiceItemRenderer(t('videoMenu.dontRecommendChannel'), {
       clickTrackingParams: null,
-      customAction: {
-        action: 'DONT_RECOMMEND_CHANNEL',
-        parameters: panel
+      playlistEditEndpoint: {
+        customAction: {
+          action: 'DONT_RECOMMEND_CHANNEL',
+          parameters: panel
+        }
       }
     })
   ];
 }
 
 function hideVideo(items) {
-  return items.filter(item => {
+  return filterAIItems(items).filter(item => {
     if (!item.tileRenderer) return true;
     const progressBar = item?.tileRenderer ? item.tileRenderer.header?.tileHeaderRenderer?.thumbnailOverlays?.find(overlay => overlay.thumbnailOverlayResumePlaybackRenderer)?.thumbnailOverlayResumePlaybackRenderer
     : item.lockupViewModel?.contentImage?.thumbnailViewModel?.overlays?.find(overlay => overlay.thumbnailBottomOverlayViewModel?.progressBar)?.thumbnailBottomOverlayViewModel?.progressBar. thumbnailOverlayProgressBarViewModel;

@@ -9,6 +9,8 @@ import "core-js/proposals/object-getownpropertydescriptors";
 import './translations/index.js'
 import "./domrect-polyfill";
 import "./features/adblock.js";
+import "./features/aiBrowse.js";
+import "./features/watchProgress.js";
 import "./features/sponsorblock.js";
 import "./features/mutubePlayback.js";
 import "./ui/ui.js";

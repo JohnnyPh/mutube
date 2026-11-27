@@ -21,6 +21,7 @@ export function applyGuideSettings(response) {
     const disabled = configRead('disabledSidebarContents');
     const hidden = Array.isArray(disabled) ? disabled : [];
     const hideChannels = configRead('disableChannelsOnSidebar') === true;
+    const hideShorts = configRead('enableShorts') === false;
     const mainSection = mainGuideSection(response);
 
     for (const section of sections) {
@@ -49,7 +50,7 @@ export function applyGuideSettings(response) {
 
         const visible = items.filter(item => {
             const id = guideEntryId(item);
-            return !id || (!hidden.includes(id) && !(hideChannels && id.startsWith('UC')));
+            return !id || (!hidden.includes(id) && !(hideChannels && id.startsWith('UC')) && !(hideShorts && id === 'FEshorts'));
         });
         // Store native data, not synthetic pins: unpin/unhide/reorder can then
         // be reapplied to the same cached response without losing or duplicating rows.
@@ -74,7 +75,7 @@ JSON.parse = function () {
 };
 
 configChangeEmitter.addEventListener('configChange', event => {
-    if (learningOrder || !['disabledSidebarContents', 'disableChannelsOnSidebar', 'sidebarContentsOrder'].includes(event.detail?.key)) return;
+    if (learningOrder || !['disabledSidebarContents', 'disableChannelsOnSidebar', 'sidebarContentsOrder', 'enableShorts'].includes(event.detail?.key)) return;
     try {
         const executor = getCommandExecutor();
         if (typeof executor?.executeFunction === 'function' && typeof executor?.commandFunction === 'function') {

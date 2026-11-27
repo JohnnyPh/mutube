@@ -138,6 +138,7 @@ function showSetting(settingType, parameters) {
             const browseId = guideEntryId(item);
             const title = entryTitle(item);
             const icon = item.guideEntryRenderer.icon?.iconType;
+            const hidden = browseId === 'FEshorts' ? configRead('enableShorts') === false : configRead('disabledSidebarContents')?.includes(browseId);
 
             buttons.push(
                 buttonItem(
@@ -147,7 +148,7 @@ function showSetting(settingType, parameters) {
                     {
                         icon,
                         secondaryIcon: settingType === 'disabledSidebarContents' ?
-                            configRead(settingType)?.includes(browseId) ?
+                            hidden ?
                                 'CHECK_BOX' : 'CHECK_BOX_OUTLINE_BLANK'
                             : null
                     },
@@ -157,10 +158,8 @@ function showSetting(settingType, parameters) {
                                 setClientSettingEndpoint: {
                                     settingDatas: [
                                         {
-                                            clientSettingEnum: {
-                                                item: 'disabledSidebarContents'
-                                            },
-                                            arrayValue: browseId
+                                            clientSettingEnum: { item: browseId === 'FEshorts' ? 'enableShorts' : 'disabledSidebarContents' },
+                                            ...(browseId === 'FEshorts' ? { boolValue: hidden } : { arrayValue: browseId })
                                         }
                                     ]
                                 }

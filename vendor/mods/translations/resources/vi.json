@@ -59,6 +59,15 @@
                     "hqThumbnails": "Bật hình thu nhỏ chất lượng cao",
                     "longPress": "Bật thao tác nhấn giữ",
                     "shorts": "Bật Shorts",
+                    "aiFilter": {
+                        "title": "Lọc AI",
+                        "subtitle": "Ẩn video từ kênh thuộc AiSList. Đã duyệt và nghi vấn là phân loại của cộng đồng, không phải xác minh từng video.",
+                        "modes": {
+                            "off": "Tắt",
+                            "block": "Kênh đã được cộng đồng duyệt",
+                            "block+warn": "Kênh đã duyệt và nghi vấn"
+                        }
+                    },
                     "videoPreviews": "Bật tính năng xem trước video",
                     "ttWelcomeMsg": "Hiển thị thông báo chào mừng TizenTube",
                     "guestSignInReminder": "Hiển thị nhắc nhở đăng nhập cho chế độ khách",
@@ -322,7 +331,8 @@
             "title": "Thanh điều hướng đã được cập nhật",
             "subtitle": "Các mục ở thanh điều hướng đã được tải lại."
         },
-        "feedbackSent": "Đã gửi phản hồi."
+        "feedbackSent": "Đã gửi phản hồi.",
+        "feedbackUnavailable": "YouTube chưa cung cấp thao tác phản hồi cho video này. Hãy thử lại sau."
     },
     "videoMenu": {
         "notInterested": "Không quan tâm lắm",

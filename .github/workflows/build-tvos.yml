@@ -32,7 +32,7 @@ jobs:
           npm run build --prefix vendor/mods
           node --check bootstrap.js
           node --check inject.js
-          node --test tests/runtime.test.mjs tests/dom-startup.test.cjs tests/playback.test.cjs tests/sidebar.test.cjs
+          node --test tests/*.test.cjs tests/*.test.mjs
           python tests/patcher_test.py
           python tests/fetch_base_test.py
       - name: Fetch and verify community input
@@ -43,15 +43,6 @@ jobs:
           MUTUBE_OUTPUT_IPA: dist/Youtube-MuTube-tvOS.ipa
         run: |
           python patcher.py --in "$MUTUBE_BASE_IPA" --out "$MUTUBE_OUTPUT_IPA" --report dist/build-report.json
-          python tests/patcher_test.py
-      - name: Build optional playback experiment and audit it
-        env:
-          MUTUBE_BASE_IPA: ${{ runner.temp }}/youtube-base.ipa
-          MUTUBE_OUTPUT_IPA: dist/Youtube-MuTube-tvOS-experimental.ipa
-          MUTUBE_EXPERIMENTAL: '1'
-          MUTUBE_SDR_COLOR_TAGS: '1'
-        run: |
-          python patcher.py --in "$MUTUBE_BASE_IPA" --out "$MUTUBE_OUTPUT_IPA" --experimental-playback --sdr-color-tags --report dist/build-report-experimental.json
           python tests/patcher_test.py
       - name: Record build provenance
         env:

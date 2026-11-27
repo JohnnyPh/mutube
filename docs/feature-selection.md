@@ -67,3 +67,26 @@ selection still means Search and can be changed in the popup.
 The main navigation section is identified by its endpoints, not by being the
 first group; account and footer sections retain their native placement. Move
 actions follow visible neighbors and skip obsolete IDs retained in saved order.
+
+
+## Stable UI and recommendation update
+
+- Shorts has one effective preference shared by the sidebar and feed. Legacy
+  negative sidebar settings are respected until an explicit switch changes them.
+- The guide backdrop targets Kabuki's current native background nodes and its
+  older focus container. Native visibility/opacity/geometry are untouched.
+- Missing feedback options were [reported on September 16, 2026 (#662)](https://github.com/reisxd/TizenTube/issues/662).
+  [PR676, merged September 25](https://github.com/reisxd/TizenTube/pull/676), restored
+  engagement-panel token fetching; [open PR720](https://github.com/reisxd/TizenTube/pull/720)
+  identifies a second problem: top-level custom actions were not rendered by the
+  TV client. The current fix uses the supported nested command shape, preserves
+  native menus and panel parameters, avoids duplicates and reads current reason
+  text/token fields. These are observed report/fix dates, not proof of the exact
+  server rollout date or of the user's former Android app/version.
+- The AI setting uses the same two community lists as YTKACE, without automatically
+  submitting reports or classifying pending reports as verified. See the
+  [source and privacy notes](ai-filter-sources.md).
+- Watch progress updates native cached thumbnail models from actual playback,
+  scoped to the current profile and excluding ads, live streams and previews.
+- Only the stable IPA is built. Its fixed filename is `Youtube-MuTube-tvOS.ipa`
+  and its bundle ID matches the existing installation.

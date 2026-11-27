@@ -61,6 +61,15 @@
                     "hqThumbnails": "Enable High Quality Thumbnails",
                     "longPress": "Enable Long Press Actions",
                     "shorts": "Enable Shorts",
+                    "aiFilter": {
+                        "title": "AI filter",
+                        "subtitle": "Hide videos from channels listed by AiSList. Reviewed and suspected are community classifications, not per-video proof.",
+                        "modes": {
+                            "off": "Off",
+                            "block": "Community-reviewed channels",
+                            "block+warn": "Reviewed and suspected channels"
+                        }
+                    },
                     "videoPreviews": "Enable Video Previews",
                     "ttWelcomeMsg": "Show TT Welcome Message",
                     "guestSignInReminder": "Show Guest Sign In Reminder",
@@ -332,6 +341,7 @@
         "videoAddedToQueue": "Video added to queue.",
         "videoQueueCleared": "Video queue cleared.",
         "feedbackSent": "Feedback sent.",
+        "feedbackUnavailable": "YouTube did not provide a feedback action for this video. Please try again later.",
         "sidebarContentsUpdated": {
             "title": "Sidebar Contents Updated",
             "subtitle": "The sidebar contents have been updated."
