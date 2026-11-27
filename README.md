@@ -50,6 +50,9 @@ committed.
 - **Quick Skip** is available under Video Player settings, defaults off, and
   includes the latest PR35 Click Only, held-key, and UI-exclusion fixes.
 - Dimming uses an overlay instead of changing the native video/caption container's opacity.
+- Sidebar settings hide/restore recognized adult menu entries, keep Search and
+  Shorts distinct, and refresh the native guide after changes. Kids guides and
+  unknown native endpoints are preserved.
 - Runtime JavaScript is bundled; updating features requires rebuilding the IPA.
   Manual Cobalt release checks report availability only and do not update the engine.
 

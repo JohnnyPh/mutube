@@ -35,13 +35,25 @@ test('active native identity takes precedence over stale theme, without consulti
     assert.equal(isKids(), true);
     delete window._yttv;
 });
-test('native guides retain every item and order, including unknown endpoints and Shorts', () => {
-    const context = { JSON: {parse: JSON.parse} };
+test('Kids and unknown profiles retain native guide items despite saved adult sidebar preferences', () => {
+    const config = {sidebarContentsOrder: ['search', 'FEwhat_to_watch'],
+        disabledSidebarContents: ['search', 'FEwhat_to_watch'], disableChannelsOnSidebar: true};
+    const context = { JSON: {parse: JSON.parse}, isKids,
+        configRead: key => config[key],
+        configWrite: () => assert.fail('An adult sidebar order must not be learned from a protected profile'),
+        configChangeEmitter: {addEventListener() {}},
+        getCommandExecutor: () => null,
+        GuideEntryRenderer: () => assert.fail('Adult channel pins must not be added to a protected guide') };
     vm.createContext(context);
-    vm.runInContext(source('ui/customGuideAction.js').replace(/^import .*;\n/, ''), context);
-    for (const fixture of [adult, kids, guide([entry({browseEndpoint:{browseId:'FEshorts'}})])]) {
-        const json = JSON.stringify(fixture);
-        assert.equal(JSON.stringify(context.JSON.parse(json)), json);
+    const moduleSource = name => source(name).replace(/^import\s[\s\S]*?;\r?\n/gm, '').replace(/^export /gm, '');
+    vm.runInContext(moduleSource('ui/guideEntries.js'), context);
+    vm.runInContext(moduleSource('ui/customGuideAction.js'), context);
+    for (const theme of ['KIDS', undefined]) {
+        useProfile(theme);
+        for (const fixture of [adult, kids, guide([entry({browseEndpoint:{browseId:'FEshorts'}})])]) {
+            const json = JSON.stringify(fixture);
+            assert.equal(JSON.stringify(context.JSON.parse(json)), json);
+        }
     }
 });
 test('only custom TizenTube category is suppressed for Kids; adult settings still add it', () => {

@@ -56,6 +56,39 @@ test('full bundle tolerates corrupt saved TizenTube configuration and recurring-
     } finally { dom.window.close(); }
 });
 
+test('rebuilt bundle applies saved adult sidebar settings while protecting the native Kids guide', () => {
+    const {dom, window, errors} = environment();
+    try {
+        window._yttv = {};
+        window.tectonicConfig = {clientData: {clientTheme: 'CLASSIC'}};
+        window.localStorage.setItem('ytaf-configuration', JSON.stringify({
+            disabledSidebarContents: ['FEwhat_to_watch', 'search'],
+            sidebarContentsOrder: ['FEsubscriptions', 'search', 'FEwhat_to_watch'],
+            disableChannelsOnSidebar: false
+        }));
+        window.eval(bundle);
+        const future = {futureGuideRenderer: {native: 'anchor'}};
+        const native = {items: [{guideSectionRenderer: {items: [
+            {guideEntryRenderer: {navigationEndpoint: {browseEndpoint: {browseId: 'FEwhat_to_watch'}}}},
+            future,
+            {guideEntryRenderer: {navigationEndpoint: {searchEndpoint: {params: 'native-search'}}}},
+            {guideEntryRenderer: {navigationEndpoint: {browseEndpoint: {browseId: 'FEsubscriptions', params: 'native-subscriptions'}}}},
+            {guideEntryRenderer: {navigationEndpoint: {reelWatchEndpoint: {watchEndpointSource: 'REEL_WATCH_ENDPOINT_SOURCE_SHORTS_PIVOT_BAR', videoId: 'native-video'}}}}
+        ]}}]};
+        const result = window.JSON.parse(JSON.stringify(native));
+        const visible = result.items[0].guideSectionRenderer.items;
+        assert.equal(visible.length, 3);
+        assert.equal(visible[0].guideEntryRenderer.navigationEndpoint.browseEndpoint.browseId, 'FEsubscriptions');
+        assert.equal(visible[0].guideEntryRenderer.navigationEndpoint.browseEndpoint.params, 'native-subscriptions');
+        assert.equal(JSON.stringify(visible[1]), JSON.stringify(future));
+        assert.equal(visible[2].guideEntryRenderer.navigationEndpoint.reelWatchEndpoint.videoId, 'native-video');
+        assert.deepEqual(JSON.parse(window.localStorage.getItem('ytaf-configuration')).disabledSidebarContents, ['FEwhat_to_watch', 'search']);
+        window.tectonicConfig.clientData.clientTheme = 'KIDS';
+        assert.equal(JSON.stringify(window.JSON.parse(JSON.stringify(native))), JSON.stringify(native));
+        assert.deepEqual(errors, []);
+    } finally {dom.window.close();}
+});
+
 test('optional PiP initialization tolerates delayed native services', async () => {
     const {dom, window, errors} = environment();
     try {

@@ -49,3 +49,21 @@ not independently validate this community dump or its patched playback on tvOS 2
 
 New menu strings are in both `en.json` and `vi.json`. Other languages use TizenTube's
 English fallback for the new keys; no existing translations or proper nouns were rewritten.
+
+## Sidebar correction
+
+The dmytrokoren baseline deliberately removed `customGuideAction.js` while leaving
+the sidebar settings visible, so saved hide/sort preferences had no effect in
+either IPA variant. The consumer and native `reloadGuideAction` listener are now
+restored using upstream's [PR668](https://github.com/reisxd/TizenTube/pull/668) as a
+reference. Unknown entries stay in place; Kids and unknown profiles keep their
+native guide. Native endpoint objects and tracking parameters are retained.
+
+Search is identified only by `searchEndpoint`. The documented Shorts pivot maps
+to `FEshorts`, rather than the old generic `search` fallback. Settings and runtime
+share this mapping, and the popup retains hidden entries so they can be restored.
+Existing configuration is not cleared or guessed: a previously saved `search`
+selection still means Search and can be changed in the popup.
+The main navigation section is identified by its endpoints, not by being the
+first group; account and footer sections retain their native placement. Move
+actions follow visible neighbors and skip obsolete IDs retained in saved order.

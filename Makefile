@@ -30,7 +30,7 @@ test: vendor/dist/userScript.js tests/node_modules/jsdom/package.json
 	node --check bootstrap.js
 	node --check inject.js
 	node --check vendor/dist/userScript.js
-	node --test tests/runtime.test.mjs tests/dom-startup.test.cjs tests/playback.test.cjs
+	node --test tests/runtime.test.mjs tests/dom-startup.test.cjs tests/playback.test.cjs tests/sidebar.test.cjs
 	$(PYTHON) patcher.py --help >/dev/null
 	$(PYTHON) tests/patcher_test.py
 	$(PYTHON) tests/fetch_base_test.py
