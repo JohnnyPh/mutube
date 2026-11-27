@@ -4,6 +4,7 @@ window.queuedVideos = {
 };
 
 import resolveCommand from '../resolveCommand.js';
+import { setScreenDimming } from './screenDimming.js';
 
 function addListener() {
     const videoPlayer = document.querySelector('.html5-video-player');
@@ -53,7 +54,7 @@ function addListener() {
                 setTimeout(() => resolveCommand(videoWatchEndpoint), 500);
             }
         } else if (playerStateObject.isPlaying) {
-            document.getElementById('container').style.setProperty('opacity', '1', 'important');
+            setScreenDimming(0);
             if (window.queuedVideos.videos.find(v => v.contentId === videoData.video_id)) {
                 window.queuedVideos.lastVideoId = videoData.video_id;
             }

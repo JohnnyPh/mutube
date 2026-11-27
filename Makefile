@@ -1,6 +1,7 @@
-YOUTUBE_IPA := ./ipa/YouTube_4.54.01_decrypted.ipa
-OUTPUT_IPA := ./mutube.ipa
-PATCHER_FLAGS :=
+PYTHON ?= python3
+YOUTUBE_IPA ?= ./ipa/base.ipa
+OUTPUT_IPA ?= ./mutube.ipa
+PATCHER_FLAGS ?=
 
 ifneq ($(PRINTF_LOGS),)
 ifneq ($(PRINTF_LOGS),0)
@@ -11,8 +12,11 @@ endif
 .PHONY: all
 all: $(OUTPUT_IPA)
 
-$(OUTPUT_IPA): $(YOUTUBE_IPA) patcher.py bootstrap.js inject.js vendor/dist/userScript.js
-	uv run patcher.py --in $(YOUTUBE_IPA) --out $(OUTPUT_IPA) $(PATCHER_FLAGS)
+.PHONY: FORCE
+FORCE:
+
+$(OUTPUT_IPA): $(YOUTUBE_IPA) patcher.py bootstrap.js inject.js vendor/dist/userScript.js build-config.json FORCE
+	$(PYTHON) patcher.py --in "$(YOUTUBE_IPA)" --out "$(OUTPUT_IPA)" $(PATCHER_FLAGS)
 
 .PHONY: clean
 clean:
@@ -22,13 +26,14 @@ clean:
 userscript:
 	cd vendor/mods && npm ci --no-audit --no-fund && npm run build
 
-test: tests/node_modules/jsdom/package.json
+test: vendor/dist/userScript.js tests/node_modules/jsdom/package.json
 	node --check bootstrap.js
 	node --check inject.js
 	node --check vendor/dist/userScript.js
-	node --test tests/runtime.test.mjs tests/dom-startup.test.cjs
-	uv run --script patcher.py --help >/dev/null
-	uv run --with lief --with capstone python tests/patcher_test.py
+	node --test tests/runtime.test.mjs tests/dom-startup.test.cjs tests/playback.test.cjs
+	$(PYTHON) patcher.py --help >/dev/null
+	$(PYTHON) tests/patcher_test.py
+	$(PYTHON) tests/fetch_base_test.py
 
 vendor/dist/userScript.js: $(wildcard vendor/mods/*.js vendor/mods/*/*.js vendor/mods/*/*.css vendor/mods/*/*/*.js vendor/mods/*/*/*.json) vendor/mods/package-lock.json
 	cd vendor/mods && npm ci --no-audit --no-fund && npm run build
@@ -43,7 +48,6 @@ refresh-cobalt-version:
 # Simple entry points for the documented build workflows.
 .PHONY: build update-reference help
 build:
-	@$(MAKE) --no-print-directory clean
 	@$(MAKE) --no-print-directory all
 	@printf '\nReady: %s\nSign and install this IPA on your Apple TV.\n' "$(abspath $(OUTPUT_IPA))"
 

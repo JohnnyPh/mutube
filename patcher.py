@@ -2,11 +2,15 @@
 # /// script
 # requires-python = ">=3.14"
 # dependencies = [
-#     "capstone>=5.0.6",
-#     "lief>=0.17.3",
+#     "capstone==5.0.9",
+#     "lief==1.0.0",
 # ]
 # ///
 import argparse
+import hashlib
+import json
+import os
+import plistlib
 import subprocess
 import struct
 import tempfile
@@ -78,6 +82,139 @@ COBALT_HDR_PATCHES = [
     },
 ]
 
+# Optional native patches from danaimone/playback-stack @ 5cffbd5.
+# Kept opt-in until verified on the target Apple TV; see docs/feature-selection.md.
+COBALT_PLAYBACK_PATCHES = [
+    {
+        "name": "cobalt_vpx_4k_sdr_frame_pool_gate",
+        "va": 0x101129830,
+        "expect": ("cbz", "w9, #0x101129858"),
+        "replacement": 0xD503201F,  # nop
+    },
+    {
+        "name": "cobalt_vpx_4k_preroll_8_frames",
+        "va": 0x101129844,
+        "expect": ("mov", "w13, #0x30"),
+        "replacement": 0x5280010D,  # mov w13, #8
+    },
+    {
+        "name": "cobalt_vpx_4k_sdr_loop_filter_opt_gate",
+        "va": 0x101129E60,
+        "expect": ("cbz", "w8, #0x101129e90"),
+        "replacement": 0xD503201F,  # nop
+    },
+    {
+        "name": "tvos_renderer_cap_frames_in_flight",
+        "va": 0x101144290,
+        "expect": ("add", "x20, x8, x20"),
+        "replacement": 0x8B140914,  # add x20, x8, x20, lsl #2
+    },
+]
+
+COBALT_COLOR_TAG_PATCHES = [
+    {
+        "name": "cobalt_vpx_tag_unconditional",
+        "va": 0x101128A38,
+        "expect": ("cbz", "w8, #0x101128d68"),
+        "replacement": 0xD503201F,  # nop
+    },
+    {
+        "name": "cobalt_vpx_tag_sdr_gate",
+        "va": 0x101128C10,
+        "expect": ("ldrh", "w8, [x20, #0x84]"),
+        "replacement": 0x39414749,  # ldrb w9, [x26, #0x51]
+    },
+    {
+        "name": "cobalt_vpx_tag_sdr_skip_metadata",
+        "va": 0x101128C14,
+        "expect": ("ldrh", "w9, [x20, #0x88]"),
+        "replacement": 0x34000A89,  # cbz w9, 0x101128d64
+    },
+    {
+        "name": "cobalt_vpx_tag_cll_load",
+        "va": 0x101128C18,
+        "expect": ("rev", "w8, w8"),
+        "replacement": 0x79410A88,  # ldrh w8, [x20, #0x84]
+    },
+    {
+        "name": "cobalt_vpx_tag_cll_swap",
+        "va": 0x101128C1C,
+        "expect": ("lsr", "w8, w8, #0x10"),
+        "replacement": 0x5AC00508,  # rev16 w8, w8
+    },
+    {
+        "name": "cobalt_vpx_tag_cll_store",
+        "va": 0x101128C20,
+        "expect": ("strh", "w8, [sp, #0x18]"),
+        "replacement": 0x790033E8,  # unchanged
+    },
+    {
+        "name": "cobalt_vpx_tag_cll_maxfall_load",
+        "va": 0x101128C24,
+        "expect": ("rev", "w8, w9"),
+        "replacement": 0x79411288,  # ldrh w8, [x20, #0x88]
+    },
+    {
+        "name": "cobalt_vpx_tag_cll_maxfall_swap",
+        "va": 0x101128C28,
+        "expect": ("lsr", "w8, w8, #0x10"),
+        "replacement": 0x5AC00508,  # rev16 w8, w8
+    },
+    {
+        "name": "cobalt_vpx_tag_cll_maxfall_store",
+        "va": 0x101128C2C,
+        "expect": ("strh", "w8, [sp, #0x1a]"),
+        "replacement": 0x790037E8,  # unchanged
+    },
+]
+
+COBALT_LATE_FRAME_TRAMPOLINES = [
+    {
+        "name": "tvos_renderer_drop_late_frames",
+        "va": 0x101144C90,
+        "expect": [
+            ("ldr", "x8, [x19, #0x1e0]"),
+            ("add", "x8, x8, #1"),
+            ("str", "x8, [x19, #0x1e0]"),
+        ],
+        "extra": [0x110006F7],  # add w23, w23, #1
+        "resume_va": 0x101144CAC,
+    },
+]
+
+COBALT_THREAD_PRIORITY_PATCHES = [
+    {
+        "name": "cobalt_vpx_decoder_thread_priority",
+        "va": 0x101129488,
+        "expect": ("mov", "w3, #2"),
+        "replacement": 0x52800063,  # mov w3, #3
+    },
+    {
+        "name": "cobalt_vpx_output_thread_priority",
+        "va": 0x101129EA8,
+        "expect": ("mov", "w3, #2"),
+        "replacement": 0x52800063,  # mov w3, #3
+    },
+    {
+        "name": "cobalt_vpx_worker_thread_priority_arg",
+        "va": 0x101302AC4,
+        "expect": ("ldr", "x0, [x0]"),
+        "replacement": 0x52800060,  # mov w0, #3
+    },
+    {
+        "name": "cobalt_vpx_worker_thread_set_priority",
+        "va": 0x101302AC8,
+        "expect": ("bl", "#0x101c3d264"),
+        "replacement": 0x97F94A29,  # bl SbThreadSetPriority
+    },
+    {
+        "name": "cobalt_vpx_worker_thread_resume_loop",
+        "va": 0x101302ACC,
+        "expect": ("ldr", "w8, [x19, #8]"),
+        "replacement": 0x1400000A,  # b 0x101302af4
+    },
+]
+
 MD = Cs(CS_ARCH_ARM64, CS_MODE_LITTLE_ENDIAN)
 MD.detail = False
 
@@ -91,6 +228,10 @@ def encode_bl(src_pc, dst):
     if not (-(1 << 25) <= imm26 < (1 << 25)):
         raise ValueError("bl target out of range")
     return 0x94000000 | (imm26 & 0x03FFFFFF)
+
+
+def encode_b(src_pc, dst):
+    return encode_bl(src_pc, dst) & ~0x80000000
 
 
 def read_u32(data, off):
@@ -190,7 +331,8 @@ def add_payload_segment(data, payload):
     segment = lief.MachO.SegmentCommand("__MUTUBE", list(payload + b"\0"))
     segment.init_protection = 1  # VM_PROT_READ; JavaScript is data, not native code
     segment.max_protection = 1
-    binary.add(segment)
+    if binary.add(segment) is None:
+        raise ValueError("payload segment insertion failed")
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "payload.macho"
         binary.write(str(path))
@@ -202,8 +344,22 @@ def add_payload_segment(data, payload):
         if section is None or bytes(section.content) != content:
             raise ValueError(f"segment insertion changed existing section {name}")
     added = rebuilt.get_segment("__MUTUBE")
-    if bytes(added.content)[:len(payload)] != payload:
+    if added is None or added.init_protection != 1 or added.max_protection != 1:
+        raise ValueError("payload segment is missing or is not read-only")
+    if bytes(added.content)[:len(payload) + 1] != payload + b"\0":
         raise ValueError("payload segment verification failed")
+    file_ranges, virtual_ranges = [], []
+    for item in rebuilt.segments:
+        if item.file_size:
+            if item.file_offset + item.file_size > len(result):
+                raise ValueError("segment extends beyond the file")
+            file_ranges.append((item.file_offset, item.file_offset + item.file_size))
+        if item.virtual_size:
+            virtual_ranges.append((item.virtual_address, item.virtual_address + item.virtual_size))
+    for ranges in (file_ranges, virtual_ranges):
+        ordered = sorted(ranges)
+        if any(left[1] > right[0] for left, right in zip(ordered, ordered[1:])):
+            raise ValueError("segment insertion created overlapping mappings")
     return result, added.virtual_address
 
 
@@ -444,7 +600,8 @@ def build_stub(kind, stub_va, addrs, orig_ins, enable_printf_logs):
     return asm_lines(lines)
 
 
-def patch_binary(data, enable_printf_logs=False, payload_va=None):
+def patch_binary(data, enable_printf_logs=False, payload_va=None,
+                 experimental_playback=False, sdr_color_tags=False):
     info = parse_macho_info(data)
     start, end = info["header_end"], info["text_off"]
     if start >= end:
@@ -535,7 +692,35 @@ def patch_binary(data, enable_printf_logs=False, payload_va=None):
             }
         )
 
-    for patch in COBALT_HDR_PATCHES:
+    # The newer playback/BT.709 experiments are deliberately opt-in. None of
+    # these patches enables hardware decoding or changes Apple entitlements.
+    if experimental_playback:
+        for trampoline in COBALT_LATE_FRAME_TRAMPOLINES:
+            site_off = va_to_off(info, trampoline["va"])
+            words = []
+            for index, expected in enumerate(trampoline["expect"]):
+                address = trampoline["va"] + index * 4
+                offset = va_to_off(info, address)
+                instruction = disasm_one(data[offset:offset + 4], address)
+                if (instruction.mnemonic, instruction.op_str) != expected:
+                    raise ValueError(f"{trampoline['name']}: instruction mismatch at {hex(address)}")
+                words.append(read_u32(data, offset))
+            words += trampoline["extra"]
+            stub_off = alloc.alloc(4 * (len(words) + 1), 4)
+            stub_va = f2v(stub_off)
+            words.append(encode_b(stub_va + len(words) * 4, trampoline["resume_va"]))
+            data[stub_off:stub_off + len(words) * 4] = struct.pack(f"<{len(words)}I", *words)
+            data[site_off:site_off + 4] = struct.pack("<I", encode_b(trampoline["va"], stub_va))
+            out.append({"name": trampoline["name"], "entry_va": trampoline["va"],
+                        "patch_site_va": trampoline["va"], "stub_va": stub_va,
+                        "stub_len": len(words) * 4})
+
+    selected_patches = list(COBALT_HDR_PATCHES)
+    if experimental_playback:
+        selected_patches += COBALT_PLAYBACK_PATCHES + COBALT_THREAD_PRIORITY_PATCHES
+    if sdr_color_tags:
+        selected_patches += COBALT_COLOR_TAG_PATCHES
+    for patch in selected_patches:
         patch_off = va_to_off(info, patch["va"])
         insn = disasm_one(data[patch_off:patch_off + 4], patch["va"])
         if (insn.mnemonic, insn.op_str) != patch["expect"]:
@@ -559,32 +744,156 @@ def patch_binary(data, enable_printf_logs=False, payload_va=None):
     return out
 
 
-def patch_ipa(in_path, out_path, enable_printf_logs=False):
-    if (Path(in_path).resolve() == Path(out_path).resolve()
-            or (Path(out_path).exists() and Path(in_path).samefile(out_path))):
-        raise ValueError("input and output IPA must differ")
-    # Replace only app binary inside IPA; preserve all other entries.
+def macho_identity(data):
+    """Reject encrypted, truncated and unsupported slices before modification."""
+    if len(data) < 32 or struct.unpack_from("<I", data)[0] != 0xFEEDFACF:
+        raise ValueError("input executable must be a thin 64-bit Mach-O")
+    _, cpu, _, filetype, ncmds, sizeofcmds, _, _ = struct.unpack_from("<8I", data)
+    if cpu != 0x0100000C or filetype != 2:
+        raise ValueError("input executable must be an arm64 MH_EXECUTE binary")
+    end = 32 + sizeofcmds
+    if end > len(data):
+        raise ValueError("truncated Mach-O load commands")
+    offset = 32
+    cryptids, platforms = [], []
+    for _ in range(ncmds):
+        if offset + 8 > end:
+            raise ValueError("truncated Mach-O load command")
+        command, size = struct.unpack_from("<II", data, offset)
+        if size < 8 or size % 8 or offset + size > end:
+            raise ValueError("invalid Mach-O load command size")
+        if command in (0x21, 0x2C):
+            if size < (24 if command == 0x2C else 20):
+                raise ValueError("truncated encryption command")
+            cryptids.append(struct.unpack_from("<I", data, offset + 16)[0])
+        if command == 0x32:
+            if size < 24:
+                raise ValueError("truncated build-version command")
+            tools = struct.unpack_from("<I", data, offset + 20)[0]
+            if size < 24 + 8 * tools:
+                raise ValueError("truncated build-tool records")
+            platforms.append(struct.unpack_from("<I", data, offset + 8)[0])
+        if command == 0x2F:
+            if size < 16:
+                raise ValueError("truncated minimum-version command")
+            platforms.append(3)  # LC_VERSION_MIN_TVOS
+        offset += size
+    if offset != end:
+        raise ValueError("Mach-O load command size mismatch")
+    if any(cryptids):
+        raise ValueError("input executable is encrypted; changing cryptid does not decrypt it")
+    if not platforms or any(platform != 3 for platform in platforms):
+        raise ValueError("input executable is not built for an Apple TV device")
+    return {"architecture": "arm64", "cryptids": cryptids, "platform": "AppleTVOS"}
+
+
+def validate_paths(in_path, out_path, report_path=None):
+    paths = [Path(in_path), Path(out_path)]
+    if report_path is not None:
+        paths.append(Path(report_path))
+    for index, left in enumerate(paths):
+        for right in paths[index + 1:]:
+            if (left.resolve() == right.resolve()
+                    or (left.exists() and right.exists() and left.samefile(right))):
+                raise ValueError("input, output and report paths must differ")
+
+
+def apply_branding(raw, branding):
+    """Change reviewed metadata only; retain the original icon and capabilities."""
+    info = plistlib.loads(raw)
+    updated = dict(info)
+    for key in ("CFBundleDisplayName", "CFBundleSpokenName"):
+        updated[key] = branding["display_name"]
+    updated["CFBundleIdentifier"] = branding["bundle_identifier"]
+    devices = info.get("UISupportedDevices")
+    target = branding["target_device"]
+    # Add only the owner's target model instead of stripping all device limits.
+    if devices is not None:
+        if not isinstance(devices, list) or any(not isinstance(item, str) for item in devices):
+            raise ValueError("invalid UISupportedDevices")
+        updated["UISupportedDevices"] = list(dict.fromkeys(devices + [target]))
+    fmt = plistlib.FMT_BINARY if raw.startswith(b"bplist") else plistlib.FMT_XML
+    return plistlib.dumps(updated, fmt=fmt, sort_keys=False)
+
+
+def patch_ipa(in_path, out_path, enable_printf_logs=False,
+              experimental_playback=False, sdr_color_tags=False, branding=None):
+    validate_paths(in_path, out_path)
+    if branding is None:
+        branding = json.loads(Path(__file__).with_name("build-config.json").read_text())
+    # Preserve every entry except the executable and explicit metadata changes.
     with zipfile.ZipFile(in_path, "r") as zin:
         infos = zin.infolist()
-        bin_info = next((i for i in infos if i.filename.endswith("/YouTubeUnstable")), None)
-        if not bin_info:
-            raise ValueError("YouTubeUnstable binary not found in IPA")
-
-        binary = bytearray(zin.read(bin_info.filename))
+        names = [item.filename for item in infos]
+        if len(set(names)) != len(names):
+            raise ValueError("input IPA has duplicate entries")
+        plists = [name for name in names if len(name.split("/")) == 3
+                  and name.startswith("Payload/") and name.endswith(".app/Info.plist")]
+        if len(plists) != 1:
+            raise ValueError("input IPA must contain exactly one application")
+        plist_path = plists[0]
+        original_plist = zin.read(plist_path)
+        app_info = plistlib.loads(original_plist)
+        if (app_info.get("CFBundleSupportedPlatforms") != ["AppleTVOS"]
+                or app_info.get("UIDeviceFamily") != [3]
+                or app_info.get("CFBundleIdentifier") != "com.google.ios.youtube"):
+            raise ValueError("input must be the original YouTube app for tvOS")
+        executable = app_info.get("CFBundleExecutable", "")
+        if executable not in ("YouTubeUnstable", "YouTube"):
+            raise ValueError("unsupported YouTube executable name")
+        binary_path = str(Path(plist_path).parent / executable)
+        binary = bytearray(zin.read(binary_path))
+        identity = macho_identity(binary)
+        original_binary_sha = hashlib.sha256(binary).hexdigest()
         binary, payload_va = add_payload_segment(binary, load_payload())
-        meta = patch_binary(binary, enable_printf_logs=enable_printf_logs, payload_va=payload_va)
-
-        with zipfile.ZipFile(out_path, "w") as zout:
-            for info in infos:
-                payload = binary if info.filename == bin_info.filename else zin.read(info.filename)
-                zout.writestr(info, payload)
-    return meta
+        meta = patch_binary(binary, enable_printf_logs=enable_printf_logs, payload_va=payload_va,
+                            experimental_playback=experimental_playback, sdr_color_tags=sdr_color_tags)
+        updated_plist = apply_branding(original_plist, branding)
+        destination = Path(out_path)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        # Never leave a partially written IPA under the requested output name.
+        handle = tempfile.NamedTemporaryFile(dir=destination.parent, suffix=".ipa.tmp", delete=False)
+        temporary = Path(handle.name)
+        handle.close()
+        try:
+            with zipfile.ZipFile(temporary, "w") as zout:
+                for info in infos:
+                    if info.filename == binary_path:
+                        payload = binary
+                    elif info.filename == plist_path:
+                        payload = updated_plist
+                    else:
+                        payload = zin.read(info.filename)
+                    zout.writestr(info, payload)
+            with zipfile.ZipFile(temporary) as output:
+                if output.testzip() is not None:
+                    raise ValueError("generated IPA failed CRC verification")
+            os.replace(temporary, destination)
+        finally:
+            temporary.unlink(missing_ok=True)
+    return {"input_version": app_info.get("CFBundleShortVersionString"),
+            "input_build": app_info.get("CFBundleVersion"), "input_identity": identity,
+            "input_sha256": hashlib.sha256(Path(in_path).read_bytes()).hexdigest(),
+            "original_binary_sha256": original_binary_sha,
+            "output_sha256": hashlib.sha256(Path(out_path).read_bytes()).hexdigest(),
+            "target_device": branding["target_device"],
+            "original_supported_devices": app_info.get("UISupportedDevices"),
+            "bundle_identifier": branding["bundle_identifier"],
+            "display_name": branding["display_name"],
+            "experimental_playback": experimental_playback, "sdr_color_tags": sdr_color_tags,
+            "device_runtime_verified": False, "patches": meta}
 
 
 def main():
-    ap = argparse.ArgumentParser(description="MuTube patcher (YouTube 4.54.01)")
+    ap = argparse.ArgumentParser(description="MuTube patcher (native layout tested on YouTube tvOS 4.54.01)")
     ap.add_argument("--in", dest="inp", required=True, help="input IPA path")
     ap.add_argument("--out", dest="outp", required=True, help="output IPA path")
+    ap.add_argument("--config", type=Path, default=Path(__file__).with_name("build-config.json"))
+    ap.add_argument("--report", type=Path, help="write build provenance JSON")
+    ap.add_argument("--experimental-playback", action="store_true",
+                    help="opt in to PR33 decoder/queue/late-frame experiments")
+    ap.add_argument("--sdr-color-tags", action="store_true",
+                    help="opt in to PR39 BT.709 workaround (known per-renderer dictionary leak)")
     ap.add_argument(
         "--enable-printf-logs",
         action="store_true",
@@ -592,9 +901,15 @@ def main():
     )
     args = ap.parse_args()
 
-    meta = patch_ipa(args.inp, args.outp, enable_printf_logs=args.enable_printf_logs)
+    validate_paths(args.inp, args.outp, args.report)
+    report = patch_ipa(args.inp, args.outp, enable_printf_logs=args.enable_printf_logs,
+                       experimental_playback=args.experimental_playback,
+                       sdr_color_tags=args.sdr_color_tags, branding=json.loads(args.config.read_text()))
+    if args.report:
+        args.report.parent.mkdir(parents=True, exist_ok=True)
+        args.report.write_text(json.dumps(report, indent=2) + "\n")
     print("Patched IPA written to:", args.outp)
-    for entry in meta:
+    for entry in report["patches"]:
         print("Patch:", entry["name"])
         print("  Entry VA:", hex(entry["entry_va"]))
         print("  Patch site VA:", hex(entry["patch_site_va"]))

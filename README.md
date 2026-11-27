@@ -1,172 +1,85 @@
-# MuTube
+# Youtube for Apple TV — MuTube comparison build
 
-YouTube for Apple TV, enhanced with a locally bundled, patched version of
-[TizenTube](https://github.com/reisxd/TizenTube).
+MuTube's native YouTube tvOS app with a locally bundled TizenTube, HDR selection,
+Siri Remote Quick Skip, and pause/subtitle dimming fixes. The home-screen name is
+**Youtube** and the original YouTube icon/assets are preserved.
 
-This build preserves YouTube's native navigation and adds TizenTube's ad-blocking,
-SponsorBlock, settings, and playback features. The patched userscript is included
-in the IPA, so it does not need to download executable JavaScript from a CDN.
+The default bundle ID is `com.johnnyph.youtube.mutube`, separate from ReactTube
+and the App Store app. Branding and the target model live in `build-config.json`.
 
-## Before you start
+## Build
 
-You need:
-
-- A Mac with **Xcode and the tvOS SDK** installed. Open Xcode once to finish its setup.
-- **uv**, **Node.js with npm**, and **Python 3.9 or newer**, available in Terminal.
-- Your own **decrypted YouTube tvOS IPA**. Tested on 4.54.01
-- A way to sign and install an IPA on your Apple TV.
-
-The build resolves its Python dependencies with uv. JavaScript build and test
-dependencies are installed from the included npm lockfiles when needed.
-
-## Build an IPA
-
-### 1. Get the project
-
-Download and extract this repository, or clone it:
+Requires macOS, Xcode with the tvOS SDK, Python 3.14+, and Node.js/npm. Dependencies
+are pinned in `requirements-build.txt` and the npm lockfiles; no global `uv` is required.
 
 ```sh
-git clone https://github.com/dmytrokoren/mutube.git
-cd mutube
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-build.txt
+npm ci --ignore-scripts --no-audit --no-fund --prefix vendor/mods
+npm ci --ignore-scripts --no-audit --no-fund --prefix tests
+npm run build --prefix vendor/mods
 ```
 
-Already have the project? Open Terminal in that folder and continue below.
-For the prepared Downloads folder, use:
+Use a decrypted **tvOS** input, supplied via `--in` under any filename. The current
+native addresses are tested on the 4.54.01 layout. This is not a version-number
+lock: every hook must match its expected instructions and required imports.
+Other layouts need a separately researched patch profile, not disabled checks.
+
+The optional downloader uses the pinned community dump recorded in
+`base-source.json`. Its Reddit and GitHub copies have identical SHA-256; this is
+not independent authentication against an Apple binary hash. Without `--out`,
+the downloader only displays source metadata.
 
 ```sh
-cd ~/Downloads/MuTube-Build
+.venv/bin/python tools/fetch-base.py --out ipa/base.ipa
+.venv/bin/python patcher.py --in ipa/base.ipa --out dist/Youtube-MuTube-tvOS.ipa --report dist/build-report.json
+make test PYTHON=.venv/bin/python
+MUTUBE_BASE_IPA=ipa/base.ipa MUTUBE_OUTPUT_IPA=dist/Youtube-MuTube-tvOS.ipa .venv/bin/python tests/patcher_test.py
 ```
 
-### 2. Add your YouTube IPA
+The GitHub Actions **Build Youtube for tvOS** workflow performs these steps and
+uploads unsigned IPAs plus build reports. Signing and device installation are
+separate. No Apple account, certificate, provisioning profile, or input IPA is
+committed.
 
-Create an `ipa` folder inside the project if it does not already exist:
+## Features and experiments
 
-```sh
-mkdir -p ipa
-```
+- Bundled TizenTube ad blocking, SponsorBlock, settings, playback controls, and
+  the Kids/profile, navigation, cache, and startup fixes from dmytrokoren.
+- **Allow HDR** defaults on. Disabling it filters HDR choices when SDR is available.
+- **Quick Skip** is available under Video Player settings, defaults off, and
+  includes the latest PR35 Click Only, held-key, and UI-exclusion fixes.
+- Dimming uses an overlay instead of changing the native video/caption container's opacity.
+- Runtime JavaScript is bundled; updating features requires rebuilding the IPA.
+  Manual Cobalt release checks report availability only and do not update the engine.
 
-Place your decrypted IPA there and name it exactly:
+`--experimental-playback` enables PR33's decoder priority, queue/preroll and
+late-frame changes, including corrected late-frame accounting from playback-stack.
+`--sdr-color-tags` enables PR39's BT.709 workaround, which retains a known small
+dictionary leak per renderer. Neither is enabled in the default IPA. The workflow
+also builds a clearly named experimental IPA with both flags, using the same bundle
+ID; installing it replaces the default MuTube variant.
 
-```text
-ipa/YouTube_4.54.01_decrypted.ipa
-```
+See [feature selection and source attribution](docs/feature-selection.md) for the
+PR/fork review and excluded changes.
 
-### 3. Build
+## Apple TV 4K (4th generation, 2026)
 
-Run this single command from the project folder:
+The target is `AppleTV18,1` on tvOS 27.3. The input is arm64/AppleTVOS, with minimum
+tvOS 13.0. Its historical `UISupportedDevices` list omits newer hardware: the build
+adds **only AppleTV18,1**, retaining existing models, minimum OS, and capabilities.
+It does not strip all device restrictions or impose the older-model quality cap
+from PR32. Assets and original native code outside reviewed patch sites are audited.
 
-```sh
-make build
-```
-
-When it finishes, **`mutube.ipa`** will be in the same folder as this README.
-Sign that file and install it on your Apple TV.
-
-`make build` removes an earlier output and creates a fresh IPA. It never
-modifies your original YouTube IPA. To run the automated checks afterward:
-
-```sh
-make test
-```
-
-## When a new Cobalt release is published
-
-To refresh the Cobalt version shown in TizenTube Settings, run:
-
-```sh
-make update-reference
-```
-
-This command does all four steps for you:
-
-1. Checks the official [TizenTube Cobalt release feed](https://github.com/reisxd/TizenTubeCobalt/releases).
-2. Updates the local Cobalt version reference, if it has changed.
-3. Rebuilds the patched userscript and creates a fresh `mutube.ipa`.
-4. Runs the automated checks.
-
-When it completes successfully, sign and install the new `mutube.ipa`.
-If a step fails, the command stops—resolve the reported error before installing.
-
-**This refreshes the updater's version reference. It does not install a new
-Cobalt engine or download new TizenTube functionality.** The tvOS engine still
-comes from your YouTube IPA. The Cobalt release reference and the bundled
-TizenTube userscript have separate version numbers.
-
-Automatic update checks remain disabled. Inside the app, **Check for updates**
-checks the Cobalt release feed only when selected and shows its result in a
-native toast popup. The startup-check checkbox is hidden.
-
-## Updating TizenTube features
-
-The patched TizenTube source lives in `vendor/mods/`. To bring in upstream
-features or fixes, merge the new upstream source while retaining the tvOS
-changes, then run:
-
-```sh
-make userscript && make build && make test
-```
-
-Replacing the patched source with the stock CDN script would remove the Kids,
-sidebar, updater, and startup fixes. Refreshing the Cobalt version reference
-alone does not perform this source update.
-
-## What's included
-
-- **Kids profiles:** hide only the additional TizenTube Settings category and
-  its command. Profile detection uses YouTube's native identity and theme.
-- **Native navigation:** preserve Home, Search, Subscriptions, Settings, Privacy,
-  and YouTube's original Shorts navigation.
-- **Adult profiles:** retain TizenTube Settings.
-- **Manual updater:** Cobalt release checks with the requested version row and
-  toast popup; no startup checks or notifications.
-- **Startup compatibility:** asynchronous userscript initialization, handling for
-  missing native cache data, and delayed optional playback services.
-- **Bounded patching:** a dedicated read-only payload segment, checked header
-  allocations, and verification of existing executable sections.
-
-## Commands at a glance
-
-| Command | What it does |
-| --- | --- |
-| `make build` | Creates a fresh `mutube.ipa`. |
-| `make update-reference` | Refreshes the Cobalt version reference, rebuilds, and tests. |
-| `make userscript` | Rebuilds the patched JavaScript from local source. |
-| `make test` | Runs syntax, behavior, startup, and patch-safety checks after a build. |
-| `make clean` | Removes the generated `mutube.ipa`. |
-| `make help` | Lists the main commands in Terminal. |
-
-## Troubleshooting
-
-| Problem | What to check |
-| --- | --- |
-| Input IPA is missing | Confirm the exact path is `ipa/YouTube_4.54.01_decrypted.ipa`. |
-| `uv`, `npm`, or `python3` is not found | Install the missing tool, reopen Terminal, and try again. |
-| `xcrun` cannot find the tvOS SDK | Finish Xcode setup and install its tvOS SDK. |
-| Dependency download or release check fails | Check your internet connection and retry. |
-| A native patch reports an unexpected instruction | Use the supported decrypted YouTube 4.54.01 IPA. Do not bypass the check. |
-| Build succeeds but installation fails | Check your signing and installation setup. The build output still needs signing. |
-
-Automated tests do not replace Apple TV testing. Confirm launch, profile
-switching, remote navigation, playback, and update popups on the device.
-Startup diagnostics are available in `window.__mutubeStatus`.
-
-## Files to keep
-
-Keep `bootstrap.js`, `inject.js`, `patcher.py`, `Makefile`, and `vendor/` for
-building. `vendor/` contains the patched source, compiled userscript, dependency
-lockfile, and TizenTube's license. `tests/` provides validation, and `tools/`
-contains the manual version-reference refresh tool.
-
-The entire `ipa/` folder, all `.ipa` files, installed dependencies, caches,
-and signing material are excluded by `.gitignore`. Keep those files local.
+These checks establish archive integrity and the intended metadata. They do not
+prove launch, 4K60, SDR/HDR color, remote behavior, or long-video synchronization
+on the 2026 hardware. Test those on the actual TV after signing; the reports retain
+`device_runtime_verified: false` until such evidence exists. The build does not
+grant Apple's private decoder entitlements or add AV1 support to the old engine.
 
 ## Credits
 
-- [Exaphis/MuTube](https://github.com/Exaphis/mutube), based on commit
-  `ffa68bfc5691e45669f20cc8764b57db1168e777`.
-- [reisxd/TizenTube](https://github.com/reisxd/TizenTube), based on commit
-  `f99945a84ff767bf14ad8c1146e8e3fd49a3d628`, with the tvOS changes in this repository.
-- [TizenTube Cobalt](https://github.com/reisxd/TizenTubeCobalt), the upstream
-  project whose releases are tracked by the manual updater.
-
-TizenTube's license is included in [`vendor/LICENSE`](vendor/LICENSE).
+- [Exaphis/MuTube](https://github.com/Exaphis/mutube), base `ffa68bfc5691e45669f20cc8764b57db1168e777`.
+- [dmytrokoren/MuTube](https://github.com/dmytrokoren/mutube/tree/fa343c9891fac83feeb3acc20d1744e1732cf20c), local bundle and tvOS fixes.
+- [reisxd/TizenTube](https://github.com/reisxd/TizenTube), source `f99945a84ff767bf14ad8c1146e8e3fd49a3d628`; license retained in `vendor/LICENSE`.
+- fupzlito PRs 34–36, danaimone PR39 and playback-stack; exact sources are recorded in the selection document.

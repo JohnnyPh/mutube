@@ -400,6 +400,18 @@ export default function modernUI(update, parameters) {
 
                 },
                 {
+                    name: t('settings.options.videoPlayer.options.allowHdr.title'),
+                    subtitle: t('settings.options.videoPlayer.options.allowHdr.subtitle'),
+                    icon: 'VIDEO_QUALITY',
+                    value: 'enableHdr'
+                },
+                {
+                    name: t('settings.options.videoPlayer.options.quickSkip.title'),
+                    subtitle: t('settings.options.videoPlayer.options.quickSkip.subtitle'),
+                    icon: 'SKIP_NEXT',
+                    value: 'enableQuickSkip'
+                },
+                {
                     name: t('settings.options.videoPlayer.options.speedSettings.title'),
                     icon: 'SLOW_MOTION_VIDEO',
                     value: null,

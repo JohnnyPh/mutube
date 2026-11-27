@@ -1,0 +1,68 @@
+name: Build Youtube for tvOS
+
+on:
+  push:
+    branches: [codex/youtube-tvos-comparison]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tvos:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.14'
+      - name: Install pinned build dependencies
+        run: |
+          python -m pip install -r requirements-build.txt
+          npm ci --ignore-scripts --no-audit --no-fund --prefix vendor/mods
+          npm ci --ignore-scripts --no-audit --no-fund --prefix tests
+      - name: Build and test bundled TizenTube
+        run: |
+          npm run build --prefix vendor/mods
+          node --check bootstrap.js
+          node --check inject.js
+          node --test tests/runtime.test.mjs tests/dom-startup.test.cjs tests/playback.test.cjs
+          python tests/patcher_test.py
+          python tests/fetch_base_test.py
+      - name: Fetch and verify community input
+        run: python tools/fetch-base.py --out "$RUNNER_TEMP/youtube-base.ipa"
+      - name: Build default IPA and audit every original section and resource
+        env:
+          MUTUBE_BASE_IPA: ${{ runner.temp }}/youtube-base.ipa
+          MUTUBE_OUTPUT_IPA: dist/Youtube-MuTube-tvOS.ipa
+        run: |
+          python patcher.py --in "$MUTUBE_BASE_IPA" --out "$MUTUBE_OUTPUT_IPA" --report dist/build-report.json
+          python tests/patcher_test.py
+      - name: Build optional playback experiment and audit it
+        env:
+          MUTUBE_BASE_IPA: ${{ runner.temp }}/youtube-base.ipa
+          MUTUBE_OUTPUT_IPA: dist/Youtube-MuTube-tvOS-experimental.ipa
+          MUTUBE_EXPERIMENTAL: '1'
+          MUTUBE_SDR_COLOR_TAGS: '1'
+        run: |
+          python patcher.py --in "$MUTUBE_BASE_IPA" --out "$MUTUBE_OUTPUT_IPA" --experimental-playback --sdr-color-tags --report dist/build-report-experimental.json
+          python tests/patcher_test.py
+      - name: Record build provenance
+        env:
+          BUILD_SHA: ${{ github.sha }}
+          BUILD_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python -c 'import json,os,pathlib; pathlib.Path("dist/provenance.json").write_text(json.dumps({"commit":os.environ["BUILD_SHA"],"run":os.environ["BUILD_RUN_URL"],"runtime_verified":False},indent=2))'
+          cp base-source.json build-config.json dist/
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: Youtube-MuTube-tvOS
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30

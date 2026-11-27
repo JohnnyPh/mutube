@@ -93,6 +93,14 @@
                         "title": "Chất lượng video ưu tiên",
                         "subtitle": "Chọn chất lượng video được áp dụng khi bắt đầu phát"
                     },
+                    "allowHdr": {
+                        "title": "Cho phép HDR",
+                        "subtitle": "Tắt nếu video HDR bị giật"
+                    },
+                    "quickSkip": {
+                        "title": "Tua nhanh",
+                        "subtitle": "Tua 10 giây bằng nút trái/phải"
+                    },
                     "speedSettings": {
                         "title": "Mức tăng cài đặt tốc độ",
                         "subtitle": "Đặt mức tăng tốc độ để điều chỉnh tốc độ phát video"

@@ -1,6 +1,9 @@
 # Input and generated app archives are local only.
 ipa/
 *.ipa
+*.tipa
+/dist/
+.venv/
 # Installed dependencies and caches.
 node_modules/
 __pycache__/

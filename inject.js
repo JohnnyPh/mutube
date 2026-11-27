@@ -1,10 +1,6 @@
-// Add TizenTube script to the page. Don't inject more than once.
-//
-// Restore 4k support by hooking window.MediaSource.isTypeSupported to remove the height/width parameters.
-// I am not actually sure why this works since isTypeSupported still returns false for VP09 codecs.
-// YouTube does detect spoofing by checking nonsensical values for height/width so maybe that affects something?
-// HDR still does not work, but at least 4k works now.
-//
+// Compatibility hooks must run before YouTube's own bootstrap. TizenTube itself
+// is bundled locally and starts asynchronously in bootstrap.js.
+// HDR selection follows fupzlito/mutube PR #34 (e9d1997).
 (function () {
 // The patcher wraps the complete bundle in the one-time injection guard.
 
@@ -21,19 +17,51 @@ window.addEventListener('load', function () {
   window.dispatchEvent(new Event('DOMContentLoaded'));
 });
 
-const originalIsTypeSupported = window.MediaSource.isTypeSupported.bind(window.MediaSource);
+var originalJsonParse = JSON.parse;
+var HDR_MIME_RE = /vp09\.02|vp9\.2|smpte2084|arib-std-b67|bt2020/i;
 
-window.MediaSource.isTypeSupported = function(mimeType) {
-  const parts = mimeType
-    .split(';')
-    .map(part => part.trim())
-    .filter(part => part);
+function isHdrEnabled() {
+  try {
+    var config = originalJsonParse(window.localStorage.getItem('ytaf-configuration') || '{}');
+    return !config || config.enableHdr !== false;
+  } catch (e) {
+    return true;
+  }
+}
 
-  const filtered = parts.filter(part => {
-    return !(part.startsWith('width=') || part.startsWith('height='));
-  });
+function isHdrFormat(format) {
+  if (!format || typeof format !== 'object') return false;
+  return HDR_MIME_RE.test(format.mimeType || '') ||
+    /HDR/i.test(format.qualityLabel || '') ||
+    (format.colorInfo && /2084|B67|2020/i.test(JSON.stringify(format.colorInfo)));
+}
 
-  const cleaned = filtered.join('; ');
-  return originalIsTypeSupported(cleaned);
+// Do not infer decoder limits from an allowlist of older Apple TV models.
+// New models such as AppleTV18,1 retain the native capability result.
+if (window.MediaSource && typeof window.MediaSource.isTypeSupported === 'function') {
+  var originalIsTypeSupported = window.MediaSource.isTypeSupported.bind(window.MediaSource);
+  window.MediaSource.isTypeSupported = function (mimeType) {
+    var s = String(mimeType);
+    if (!isHdrEnabled() && HDR_MIME_RE.test(s)) return false;
+    return originalIsTypeSupported(s.replace(/;\s*(width|height)=\d+/gi, ''));
+  };
+}
+
+JSON.parse = function () {
+  var result = originalJsonParse.apply(this, arguments);
+  try {
+    if (result && result.streamingData &&
+        Array.isArray(result.streamingData.adaptiveFormats) && !isHdrEnabled()) {
+      var formats = result.streamingData.adaptiveFormats;
+      var hasSdr = formats.some(function (format) {
+        return format && format.mimeType && format.mimeType.indexOf('video/') === 0 && !isHdrFormat(format);
+      });
+      // Preserve the response if the server supplied no SDR video alternative.
+      if (hasSdr) result.streamingData.adaptiveFormats = formats.filter(function (format) {
+        return !isHdrFormat(format);
+      });
+    }
+  } catch (e) {}
+  return result;
 };
 })();

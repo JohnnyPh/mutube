@@ -1,0 +1,5 @@
+{
+  "display_name": "Youtube",
+  "bundle_identifier": "com.johnnyph.youtube.mutube",
+  "target_device": "AppleTV18,1"
+}

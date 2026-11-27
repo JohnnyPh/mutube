@@ -9,6 +9,7 @@ import resolveCommand, { patchResolveCommand } from '../resolveCommand.js';
 import { pipToFullscreen } from '../features/pictureInPicture.js';
 import getCommandExecutor from './customCommandExecution.js';
 import { t } from 'i18next';
+import { setScreenDimming } from '../features/screenDimming.js';
 
 // It just works, okay?
 const interval = setInterval(() => {
@@ -159,8 +160,6 @@ function execute_once_dom_loaded() {
       video.currentTime = (percentage / 100) * video.duration;
     }
 
-    const container = document.getElementById('container');
-
     if (window.screenTurnedOffAt && Date.now() - window.screenTurnedOffAt > 1000) {
       for (const child of document.body.children) {
         if (child.tagName.toLowerCase() === 'script' || child.tagName.toLowerCase() === 'svg') continue;
@@ -174,12 +173,14 @@ function execute_once_dom_loaded() {
       if (keyTimeout) {
         clearTimeout(keyTimeout);
       }
-      container.style.setProperty('opacity', '1', 'important');
+      setScreenDimming(0);
       keyTimeout = setTimeout(() => {
+        if (!configRead('enableScreenDimming')) return;
         const videoPlayer = document.querySelector('.html5-video-player');
+        if (!videoPlayer || typeof videoPlayer.getPlayerStateObject !== 'function') return;
         const playerStateObject = videoPlayer.getPlayerStateObject();
         if (playerStateObject.isPlaying) return;
-        container.style.setProperty('opacity', (1 - configRead('dimmingOpacity')).toString(), 'important');
+        setScreenDimming(configRead('dimmingOpacity'));
       }, configRead('dimmingTimeout') * 1000);
     }
     if (evt.keyCode == 403) {

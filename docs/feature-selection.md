@@ -1,0 +1,51 @@
+# MuTube PR/fork selection — 2026-11-27
+
+Reviewed all nine Exaphis PRs, 73 forks and 85 public branches. One fork
+(`daisuke1227/mutube`) returned 404. Branch counts describe this snapshot, not all
+unpublished work. Source review and mocked tests are not device playback proof.
+
+## Pull requests
+
+| Source | Decision | Reason |
+| --- | --- | --- |
+| [27](https://github.com/Exaphis/mutube/pull/27) | Already in upstream | VP9 Profile 2/HDR capability path. |
+| [31](https://github.com/Exaphis/mutube/pull/31) | Already in upstream | Cobalt DOMContentLoaded compatibility. |
+| [32](https://github.com/Exaphis/mutube/pull/32) | Do not merge as a whole | Its model allowlist classifies AppleTV18,1 as slow, caps high-frame-rate quality, and enables an unknown-model banner. Add only the owner's target to archive metadata instead. |
+| [33](https://github.com/Exaphis/mutube/pull/33) | Optional build flag | Draft playback tuning; use the corrected late-frame counter and Capstone expectations from danaimone's stack. Not independently verified on fourth-generation hardware. |
+| [34](https://github.com/Exaphis/mutube/pull/34) | Integrated | HDR selection, with SDR availability fallback. Settings are integrated directly into the local bundle to avoid polling/wrapper conflicts. |
+| [35](https://github.com/Exaphis/mutube/pull/35) | Integrated latest head | Include all Click Only/touch simulation, debounce, held-key, modal and related-video exclusions; expose as opt-in. |
+| [36](https://github.com/Exaphis/mutube/pull/36) | Integrated in source | Overlay dimming fixes the Cobalt pause/caption compositing behavior without monkey-patching CSSStyleDeclaration. |
+| [39](https://github.com/Exaphis/mutube/pull/39) | Optional build flag | BT.709 SDR tagging workaround for software VP9 after sideload; it does not restore private hardware-decoder entitlement. Known dictionary leak per renderer remains. |
+| [40](https://github.com/Exaphis/mutube/pull/40) | Excluded | Closed accidental CI proposal, no app feature. Build a verified workflow instead. |
+
+## Forks and branches
+
+| Source at reviewed SHA | Selection |
+| --- | --- |
+| [dmytrokoren/main, fa343c9](https://github.com/dmytrokoren/mutube/tree/fa343c9891fac83feeb3acc20d1744e1732cf20c) | Integration base: pinned local TizenTube, Kids/adult detection, native guides, startup/cache guards, direct settings source and tests. Dedicated read-only payload segment avoids finite JS caves. |
+| [danaimone/playback-stack, 5cffbd5](https://github.com/danaimone/mutube/tree/5cffbd546fcbbf2ed5fb6019e8de05768095b41b) | Reference for optional native playback/color changes, operand corrections and late-frame accounting. Do not adopt wholesale: stale PR35, model cap, mutable CDN, extra diagnostics. |
+| [fupzlito/PR35, ef07eff](https://github.com/fupzlito/mutube/tree/ef07eff01d05030e1e8df059e0d4ea365b12fce0) | Latest remote implementation, adapted to the bundled config/settings system. |
+| [fupzlito/PR34, e9d1997](https://github.com/fupzlito/mutube/tree/e9d1997d13c40b564bc3ed6b091bb1e17391c291) | HDR filtering adapted to the local bundle; no closure-prone resolver wrapper. |
+| [fupzlito/PR36, de7d9eb](https://github.com/fupzlito/mutube/tree/de7d9eb5e5ba83f8c670b096e0dbef728218b662) | Dimming behavior implemented directly in TizenTube's source. |
+| [leehao178/main, ec4de07](https://github.com/leehao178/mutube/tree/ec4de07d1f370b310dbeb75a4cfb5a6c9fc5f434) | Do not stack its conflicting remote shortcuts or finite tail allocator over the selected implementations. No restore tool needed when preserving a hashed original input. |
+| [EdgeSoftwareLabs/youtube-plus, 714207b](https://github.com/EdgeSoftwareLabs/mutube/tree/714207bc45c8770ecea640498aeb2a571e1f9d67) | Excluded from default: author reports no TV test, feedback depends on context tokens and otherwise only hides locally; mutable remote-code fallback. Keep original icon/name instead of its branding. |
+| [jithatsonei/main, 4db8102](https://github.com/jithatsonei/mutube/tree/4db810274f9a34788a609ed912ee044d20ab4dc0) | Not a newer-version solution. Executable-name adaptation still failed to resolve a required string import in its HEAD build. |
+| [popolski/main, b3faf92](https://github.com/popolski/mutube/tree/b3faf92099b1f2d569b826bb1498b2fa9be2c66f) | Input-check ideas useful; do not claim its prebuilt verifier authenticates all native code, because it retains unexamined bytes from the prebuilt itself. |
+
+Other default branches were identical, behind, or CI-only. The two legacy branches
+for YouTube 4.50.03 and 4.51.08 use older Frida/dylib patching and distinct offsets;
+they are not multi-version support for the modern patcher and were not selected.
+
+## Version and hardware limits
+
+No reviewed modern branch discovers every native target across versions. Main and
+the selected feature stack use the 4.54.01 executable layout. Therefore **4.54.01
+is the verified patch profile**, not a universal historical MuTube requirement.
+Do not disable instruction/import checks to accept another app version.
+
+Apple's `tvSoftware` lookup for app 544007664 still returns version 4.54.01 and lists
+AppleTV4KFourthGen on this review date. That describes the Store release; it does
+not independently validate this community dump or its patched playback on tvOS 27.3.
+
+New menu strings are in both `en.json` and `vi.json`. Other languages use TizenTube's
+English fallback for the new keys; no existing translations or proper nouns were rewritten.

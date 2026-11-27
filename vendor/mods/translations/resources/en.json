@@ -95,6 +95,14 @@
                         "title": "Preferred Video Quality",
                         "subtitle": "Choose the preferred or next best video quality applied when playback starts"
                     },
+                    "allowHdr": {
+                        "title": "Allow HDR",
+                        "subtitle": "Disable if HDR playback stutters"
+                    },
+                    "quickSkip": {
+                        "title": "Quick Skip",
+                        "subtitle": "Skip 10s with the left/right button"
+                    },
                     "speedSettings": {
                         "title": "Speed Settings Increments",
                         "subtitle": "Set the speed increments for video playback speed adjustments"

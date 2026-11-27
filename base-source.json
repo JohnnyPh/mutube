@@ -1,0 +1,9 @@
+{
+  "url": "https://raw.githubusercontent.com/gnanten/mutube/cbca9e09ce63ae5c756bc5791362394707e2b07e/ipa/YouTube_4.54.01_decrypted.tipa",
+  "sha256": "48f65a92c87a36775ed8294a77994f0ad0f2c44a9fbf92bf2f4ca3a2acd3b514",
+  "bytes": 43830825,
+  "reported_version": "4.54.01",
+  "original_share": "https://www.reddit.com/r/sideloaded/comments/1kk7v3k/comment/o87svkf/",
+  "original_download": "https://files.catbox.moe/xbqaxp.tipa",
+  "provenance": "Community dump; both downloads have identical SHA-256. Not independently authenticated against an Apple binary hash."
+}
