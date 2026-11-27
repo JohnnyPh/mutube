@@ -73,10 +73,6 @@ actions follow visible neighbors and skip obsolete IDs retained in saved order.
 
 - Shorts has one effective preference shared by the sidebar and feed. Legacy
   negative sidebar settings are respected until an explicit switch changes them.
-- The guide background covers the visible `XnIXw` icon rail as well as the
-  separate backdrop and older focus container. Painting only the backdrop missed
-  the rail when that separate layer was transparent or hidden. Native
-  visibility/opacity/geometry are untouched.
 - Missing feedback options were [reported on September 16, 2026 (#662)](https://github.com/reisxd/TizenTube/issues/662).
   [PR676, merged September 25](https://github.com/reisxd/TizenTube/pull/676), restored
   engagement-panel token fetching; [open PR720](https://github.com/reisxd/TizenTube/pull/720)
@@ -91,11 +87,30 @@ actions follow visible neighbors and skip obsolete IDs retained in saved order.
 - The AI setting uses the same two community lists as YTKACE, without automatically
   submitting reports or classifying pending reports as verified. See the
   [source and privacy notes](ai-filter-sources.md).
-- Watch progress updates native cached thumbnail models from actual playback,
-  scoped to the current profile and excluding ads, live streams and previews.
-  The loading guard reads `isLoading`: `pendingLoadVideo` retains a Promise after
-  completion and therefore cannot be treated as a boolean. The native progress
-  leaf can render without initialized component state. Regression tests now
-  reproduce both contracts; device rendering still requires TV verification.
 - Only the stable IPA is built. Its fixed filename is `Youtube-MuTube-tvOS.ipa`
   and its bundle ID matches the existing installation.
+
+## Unresolved browse behavior
+
+Owner testing on AppleTV18,1 found no improvement from the custom guide paint
+selectors or thumbnail progress adapter. Both attempts and their tests were
+removed. `theme.js` is restored exactly to `9c951ad`; progress rendering uses
+YouTube's native behavior. AI filtering, sidebar preferences and native feedback
+handling are retained.
+
+- [TizenTubeCobalt #165](https://github.com/reisxd/TizenTubeCobalt/issues/165#issuecomment-3912800531)
+  describes Home progress indicators lagging behind History. The maintainer
+  recommends refreshing Home and closed it as not planned. [Google's help](https://support.google.com/youtube/answer/7174115?hl=en)
+  also documents delayed thumbnail progress updates. This does not establish a
+  watch-history/resume failure on the owner's device.
+- [TizenTube #748](https://github.com/reisxd/TizenTube/issues/748) and its
+  [proposed CSS injection change](https://github.com/nyanpasu64/TizenTube/commit/581ebed8873af46f1fb8f42fd1591a54b95cf1c5)
+  report that Switch Cobalt 22 ignores edits to an attached style's textContent.
+  The author creates a new style with CSS and nonce before inserting it. This is
+  a community-tested Switch candidate, not an accepted sidebar fix or Apple TV
+  runtime evidence; it is not included here.
+
+No verified community fix for immediate thumbnail progress or content showing
+behind the collapsed guide on this Apple TV was found in the reviewed issues,
+pull requests and forks. No replacement overlay, renderer hook or automatic
+feed reload is added for these behaviors.

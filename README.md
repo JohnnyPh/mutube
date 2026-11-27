@@ -62,8 +62,6 @@ committed.
   YouTube handles feedback and immediate tile dismissal itself. Those panels use
   the native menu without an injected Queue row. Legacy menus retain Queue support;
   successful feedback does not produce an extra TizenTube toast.
-- Cached native thumbnail models receive real player progress and repaint on
-  return to browsing; no watch-history writes or synthetic progress overlay.
 - Runtime JavaScript is bundled; updating features requires rebuilding the IPA.
   Manual Cobalt release checks report availability only and do not update the engine.
 
